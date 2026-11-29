@@ -22,7 +22,8 @@ from .. import metrics_3d as m3
 from .. import provenance, segmentation
 from ..agglomerates import LINK_NM, MIN_QT, SPLIT_MIN_QT, linked_groups, split_giants
 from ..datasets import datasets
-from .fibsem import FibsemSettings, analyse, load_result, save_result, write_figures
+from ..simulation import CSV_NAME, export_dir, read_run
+from .fibsem import AgglomerateRule, FibsemSettings, analyse, load_result, process_run, save_result, write_figures
 
 MODE = "hek_fibsem"
 MODE_DIR = DATA_DIR / MODE
@@ -152,4 +153,74 @@ def volumes(version: str | None = None, agglomerates: bool = True) -> dict:
         lut = np.zeros(int(out["cages"].max()) + 1, np.uint16)
         lut[cages["label"].to_numpy()] = cages["agglomerate"].to_numpy()
         out["agglomerates"] = segmentation.apply_lut(lut, out["cages"])
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ comparison
+def settings_of(version: str | None = None) -> HekSettings:
+    """The settings a reference version was built with (from its manifest)."""
+    d = dict(provenance.read_manifest(reference_dir(version) / "manifest.json")["settings"])
+    fs = FibsemSettings(**{k: tuple(v) if isinstance(v, list) else v for k, v in d.pop("fibsem").items()})
+    d.pop("version", None)
+    d["voxel_nm"] = tuple(d["voxel_nm"])
+    return HekSettings(**d, fibsem=fs)
+
+
+def short_label(run_name: str) -> str:
+    """Legend label of a run: the parts before the rate constants (Qt…_Ft…_L…), plus the bond model if anchored."""
+    parts = run_name.split("_")
+    head = [x for x in parts[:3] if x[:2] in ("Qt", "Ft") or x[:1] == "L"]
+    return "_".join(head + [x for x in parts if x.startswith("anch")]) or run_name
+
+
+def unique_labels(labels) -> list[str]:
+    """Labels used more than once get (1), (2), ..."""
+    labels = list(labels)
+    out = []
+    for i, lab in enumerate(labels):
+        n = labels.count(lab)
+        out.append(f"{lab} ({labels[:i + 1].count(lab)})" if n > 1 else lab)
+    return out
+
+
+def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, variant: str = "volume",
+                 seed: int = 0, title: str | None = None) -> Path:
+    """Compare one or several simulation runs with the HEK reference; returns out_dir.
+
+    Every run is read from its EM export (qtft.em_export_run), processed like the experiment with the reference's
+    settings (process_run: virtual FIB-SEM volume of the experiment's size by default) and written to
+    out_dir/runs/<run name>/; the figures of the experiment and all runs go to out_dir/figures/ and report.pdf;
+    comparison.json records the reference version, the runs and their exports (md5), the settings and the commit.
+    """
+    ref = reference_dir(version)
+    settings = settings_of(version)
+    man = provenance.read_manifest(ref / "manifest.json")
+    exp = load_result(ref)
+    vol = exp["key_values"]["volume_zyx_nm"]
+    rule = AgglomerateRule(settings.link_nm, settings.min_qt, settings.split_min_qt)
+    out = Path(out_dir)
+    sims, runs = [], []
+    for rd in run_dirs:
+        sim = read_run(rd)
+        res = process_run(sim, vol, rule, settings.fibsem, variant, seed)
+        save_result(res, out / "runs" / sim.name)
+        sims.append(res)
+        runs.append({"run_name": sim.name, "run_dir": str(Path(rd).expanduser()), "step": sim.meta["step"],
+                     "time_s": sim.meta["time_s"], "n_replicas": len(sim.replicas),
+                     "export": provenance.file_record(export_dir(rd) / CSV_NAME)})
+    labels = unique_labels(labels or [short_label(r["run_name"]) for r in runs])
+    for r, lab in zip(runs, labels):
+        r["label"] = lab
+    record = provenance.manifest(
+        inputs=[r["export"] for r in runs], settings=settings.as_dict(), mode=MODE, reference_version=man["version"],
+        reference_inputs=man["inputs"], reference_commit=man["qtft_em_commit"], variant=variant, seed=seed, runs=runs)
+    provenance.write_manifest(out / "comparison.json", record)
+    notes = [f"Reference {man['version']} ({MODE}); simulation variant '{variant}' (seed {seed}).",
+             "Runs: " + "; ".join(f"{r['label']} = {r['run_name']} (t = {r['time_s']:g} s, "
+                                   f"{r['n_replicas']} replica{'s' if r['n_replicas'] > 1 else ''})" for r in runs),
+             "Simulation processed like the experiment: virtual FIB-SEM volume of the experiment's size (at most the "
+             "box), linked groups 75 nm, >= 5 Qt, giant split." if variant == "volume" else
+             "Simulation: whole periodic box, linked groups 75 nm, >= 5 Qt, giant split; percolating groups excluded."]
+    ds = datasets(("HEK FIB-SEM", exp), list(zip(labels, sims)))
+    write_figures(ds, out, title or "HEK FIB-SEM vs simulation", notes)
     return out

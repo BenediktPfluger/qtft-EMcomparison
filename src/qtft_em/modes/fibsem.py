@@ -162,7 +162,7 @@ def analyse(points, labels, *, unit=None, units=None, voxels: dict | None = None
         Df_err = bootstrap_fit_units(rg_fit["n_qt"], rg_fit["Rg_nm"], [unit_of[g] for g in rg_fit.index], units,
                                      s.n_bootstrap, s.boot_seed)
         for u in units:
-            sub = rg_fit[[unit_of[g] == u for g in rg_fit.index]]
+            sub = rg_fit.loc[np.array([unit_of[g] == u for g in rg_fit.index], bool)]
             Df_unit[u] = m3.fit_rg(sub["n_qt"], sub["Rg_nm"])[0]
     else:
         Df_err = Df_se
@@ -356,3 +356,91 @@ def write_figures(ds, out_dir, title: str, notes=(), png_pages: bool = True):
     save_panels(FIGURES, ds, out / "figures")
     return make_report(out / "report.pdf", title, notes, FIGURES, ds, KEY_ROWS,
                        png_dir=out / "report_pages" if png_pages else None)
+
+
+# ------------------------------------------------------------------------------------------------ simulation
+@dataclass(frozen=True)
+class AgglomerateRule:
+    """The agglomerate rule of a reference, applied to the simulation in the same way."""
+    link_nm: float = 75.0
+    min_qt: int = 5
+    split_min_qt: int | None = 2800
+
+
+VARIANTS = ("volume", "box")      # virtual FIB-SEM volume of the experiment's size (default) | whole periodic box
+
+
+def process_run(sim, experiment_zyx_nm, rule: AgglomerateRule = AgglomerateRule(),
+                settings: FibsemSettings = FibsemSettings(), variant: str = "volume", seed: int = 0) -> dict:
+    """A simulation run processed like the FIB-SEM experiment; returns the result of analyse() plus the summary.
+
+    variant "volume": every replica is seen through one window of the experiment's size (at most the box length per
+    axis) at a random position (seed); cages by their centre; agglomerates cut by the window, flagged
+    `touches_border` when a cage sphere reaches a face (as segmented cages reaching the volume face).
+    variant "box": the whole box; links and nearest neighbours across the periodic faces, agglomerates put together
+    across them; agglomerates wrapping around the box (percolating) are left out of the geometry.
+    Both: linked groups (rule.link_nm, rule.min_qt), giant split, replicas as bootstrap units, spheres of the
+    simulation's Qt radius for the voxel-based metrics.
+    """
+    from ..agglomerates import linked_groups, split_giants, touches_border, unwrap_groups
+    from ..volumes import cut_window, random_offset, window_size
+    if variant not in VARIANTS:
+        raise ValueError(f"variant must be one of {VARIANTS}")
+    box = sim.box_zyx
+    size = window_size(experiment_zyx_nm, box)
+    r = sim.radius_nm
+    pos, lab, unit, groups, nn_all, border, excluded, windows = [], [], [], [], [], {}, [], {}
+    next_label = 0
+    for k, rep in enumerate(sim.replicas):
+        P = sim.positions(rep)
+        if variant == "volume":
+            off = random_offset(box, size, np.random.default_rng([seed, k]), sim.periodic)
+            _, P = cut_window(P, box, size, off, sim.periodic)
+            windows[rep] = {"offset_zyx_nm": off.tolist(), "n_qt": int(len(P))}
+            g = linked_groups(P, rule.link_nm, rule.min_qt)
+            agg = g["agglomerate"].to_numpy()
+            if rule.split_min_qt:
+                agg = split_giants(P, agg, rule.min_qt, rule.split_min_qt)
+            hit = touches_border(P, agg, np.zeros(3), size, margin_nm=r)
+            nn_all.append(m3.nearest_neighbour(P))
+            perc = []
+        else:
+            L = box if sim.periodic else None
+            g = linked_groups(P, rule.link_nm, rule.min_qt, box=L)
+            agg = g["agglomerate"].to_numpy()
+            P, spans = unwrap_groups(P, agg, L, rule.link_nm) if L is not None else (P, pd.Series(dtype=object))
+            perc = [int(a) for a, s in spans.items() if s]
+            if rule.split_min_qt:                             # split the others; percolating ones keep a label
+                is_perc = np.isin(agg, perc)
+                split = split_giants(P, np.where(is_perc, 0, agg), rule.min_qt, rule.split_min_qt)
+                top = int(split.max()) if len(split) else 0
+                new = {a: top + i + 1 for i, a in enumerate(perc)}
+                agg = np.where(is_perc, [new.get(int(a), 0) for a in agg], split)
+                perc = list(new.values())
+            hit = pd.Series(dtype=bool)
+            nn_all.append(m3.nearest_neighbour(sim.positions(rep), box=L))
+        glob = np.where(agg > 0, agg + next_label, 0)             # run-wide labels (replicas one after another)
+        g["agglomerate"] = glob
+        g["agglomerated"] = glob > 0
+        groups.append(g)
+        border.update({int(a) + next_label: bool(v) for a, v in hit.items()})
+        excluded += [a + next_label for a in perc]
+        next_label += int(agg.max()) if len(agg) else 0
+        pos.append(P)
+        lab.append(glob)
+        unit.append(np.full(len(P), rep))
+    P, lab, unit = np.vstack(pos), np.concatenate(lab), np.concatenate(unit)
+    res = analyse(P, lab, unit=unit, units=sim.replicas, border=border if variant == "volume" else None,
+                  excluded=excluded, particle_radius_nm=r, settings=settings)
+    res["nn_all"] = np.concatenate(nn_all)
+    summary = m3.agglomeration_summary(pd.concat(groups, ignore_index=True))
+    p = sim.params
+    info = {"run_name": sim.name, "variant": variant, "seed": seed, "frame": sim.meta["frame"],
+            "time_s": sim.meta["time_s"], "n_replicas": len(sim.replicas), "boundary": sim.meta["boundary"],
+            "box_zyx_nm": box.tolist(), "qt_per_um3": p.get("qt_per_um3"), "ft_per_um3": p.get("ft_per_um3"),
+            "qt_radius_nm": r}
+    if variant == "volume":
+        info |= {"volume_zyx_nm": size.tolist(), "windows": windows}
+    res["key_values"] = {**summary, "nn_all_median_nm": float(np.median(res["nn_all"])) if len(res["nn_all"])
+                         else None, **res["key_values"], "simulation": info}
+    return res

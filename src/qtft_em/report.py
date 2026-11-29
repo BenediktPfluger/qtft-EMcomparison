@@ -3,6 +3,10 @@
 - `save_panels`: every figure as a 45 × 40 mm publication panel in out_dir/<name>/<name>.pdf/.svg/.png.
 - `make_report`: one PDF on A4: a cover page (title, notes, table of key values per dataset), then the panels
   in a 3 × 3 grid per page with their captions below.
+
+With several datasets the legend that only names them is taken out of every panel and drawn once: below the panels
+on every report page, and as its own file out_dir/legend/legend.pdf/.svg/.png next to the panels. Legends with more
+entries (fitted values such as D_f) stay in their panel.
 """
 
 from __future__ import annotations
@@ -13,20 +17,40 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.backends.backend_pdf import PdfPages
 
+from matplotlib.lines import Line2D
+
 from .style import MM, save, style, panel
 
 A4 = (210 * MM, 297 * MM)
 GRID = (3, 3)
 
 
+def _strip_dataset_legend(ax, ds) -> None:
+    """Remove the legend of an axes if it only names the datasets (several datasets: drawn once elsewhere)."""
+    leg = ax.get_legend()
+    if leg is not None and len(ds) > 1 and {t.get_text() for t in leg.get_texts()} <= {d.label for d in ds}:
+        leg.remove()
+
+
+def _dataset_handles(ds):
+    return [Line2D([], [], color=d.color, lw=1.2) for d in ds], [d.label for d in ds]
+
+
 def save_panels(figures, ds, out_dir) -> list[Path]:
-    """Each figure as its own publication panel; returns the PDF paths."""
+    """Each figure as its own publication panel (and, with several datasets, the legend as its own file);
+    returns the PDF paths."""
     out = []
     with style():
         for name, _, _, func in figures:
             fig, ax = panel()
             func(ax, ds)
+            _strip_dataset_legend(ax, ds)
             out.append(save(fig, Path(out_dir) / name / name)[0])
+            plt.close(fig)
+        if len(ds) > 1:
+            fig = plt.figure(figsize=(90 * MM, (4 + 3.2 * len(ds)) * MM))
+            fig.legend(*_dataset_handles(ds), loc="center", frameon=False)
+            out.append(save(fig, Path(out_dir) / "legend" / "legend")[0])
             plt.close(fig)
     return out
 
@@ -87,10 +111,16 @@ def make_report(path, title: str, notes, figures, ds, key_rows=(), png_dir=None)
             for k, (name, ttl, cap, func) in enumerate(chunk):
                 ax = fig.add_subplot(gs[k // GRID[1], k % GRID[1]])
                 func(ax, ds)
+                _strip_dataset_legend(ax, ds)
                 letter = chr(ord("a") + k)
                 ax.set_title(f"{letter}  {ttl}", loc="left", fontsize=6, weight="bold")
                 captions.append(f"{letter}: {cap}")
-            fig.text(0.08, 0.36, "\n".join(captions), fontsize=6, va="top", wrap=True,
+            cap_top = 0.36
+            if len(ds) > 1:
+                fig.legend(*_dataset_handles(ds), loc="upper left", bbox_to_anchor=(0.08, 0.375),
+                           ncol=min(len(ds), 4), frameon=False, fontsize=6)
+                cap_top = 0.36 - 0.012 * ((len(ds) + 3) // 4)
+            fig.text(0.08, cap_top, "\n".join(captions), fontsize=6, va="top", wrap=True,
                      transform=fig.transFigure)
             _emit(pdf, fig, png_dir, 2 + p0 // per_page)
     return path

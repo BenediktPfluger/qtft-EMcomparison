@@ -5,6 +5,8 @@ qtft-EMcomparison/
 ├── src/qtft_em/
 │   ├── agglomerates.py        linked groups (75 nm, ≥ 5 Qt), giant split, periodic links, unwrapping, border flags
 │   ├── segmentation.py        mask → cages (HEK split of touching cages), cage table, voxels per agglomerate
+│   ├── simulation.py          read the qtft EM export of a run (SimRun)
+│   ├── volumes.py             virtual FIB-SEM volumes: windows of the experiment's size in the simulation box
 │   ├── metrics_3d.py          3D metrics (sizes, NN, gyration, packing, D_f, g(r), within-radius curves)
 │   ├── statistics.py          bootstrap over agglomerates or replicas, replica spread
 │   ├── provenance.py          md5, git commit, manifest.json
@@ -15,8 +17,9 @@ qtft-EMcomparison/
 │   ├── video.py               mp4: raw on top, segmentation below, through z
 │   ├── figures/fibsem.py      the FIB-SEM figure set and the key values of the report cover
 │   └── modes/
-│       ├── fibsem.py          FIB-SEM analysis (both FIB-SEM modes), save / load, figures
-│       └── hek_fibsem.py      HEK reference: segmentation cache, build, figures, volumes for viewer and video
+│       ├── fibsem.py          FIB-SEM analysis (both FIB-SEM modes), a simulation run processed like it, save / load, figures
+│       └── hek_fibsem.py      HEK reference: segmentation cache, build, figures, volumes for viewer and video;
+│                              compare_runs (1…n runs against the reference)
 ├── notebooks/
 │   └── 01_hek_fibsem.ipynb    HEK reference, figures and report, napari viewer, video
 ├── data/                      experimental data and references (see below)
@@ -48,3 +51,15 @@ qtft-EMcomparison/
 Reference version names: `mask-<mask version>_link<link distance>nm-min<min Qt>[_split<split size>]` (HEK).
 
 The references (`reference/`) are not in git for now: they contain data derived from unpublished experiments (cage positions, agglomerates, figures). They are rebuilt by the notebooks.
+
+## Comparison of runs (`hek_fibsem.compare_runs(run_dirs, out_dir)`)
+
+| Path in `out_dir` | Content |
+|---|---|
+| `comparison.json` | reference version, its inputs (md5) and commit; every run (name, folder, frame step and time, replicas, export md5, legend label); settings; variant and seed; date and qtft_em commit |
+| `runs/<run name>/` | the processed run, the same files as a reference (`agglomerates.csv`, `size_distribution.csv`, `fractal_dimensions.csv`, `key_values.json` with a `simulation` entry: variant, frame, box, window size and position per replica, densities; `curves/`) |
+| `figures/<name>/` | every figure with the experiment and all runs (45 × 40 mm panels); `figures/legend/` the run legend (several runs) |
+| `report.pdf` | cover with the key values of the experiment and every run, all figures with captions |
+| `report_pages/` | the report pages as PNG |
+
+Legend labels: the start of the run name (`Qt15_Ft60_L5000`, plus `anch5nm`); labels used twice get (1), (2).

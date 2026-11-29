@@ -81,3 +81,20 @@ FIB-SEM data and the simulation exactly (`tests/test_fibsem_mode.py::test_reprod
 
 The radius grid of the within-radius curves is fixed (42–5000 nm, 45 points; the legacy grid depended on the
 datasets compared). The fit windows (datapoints 11–26 for d_n, 5–26 for d_m) are the legacy ones and still open.
+
+## Simulation (`qtft_em.simulation`, `qtft_em.volumes`, `modes.fibsem.process_run`)
+
+Input: the EM export of a qtft run (`qtft.em_export_run`: `<run>/em_export/qt_positions.csv`, `metadata.json`);
+this package never imports qtft. Each run is processed with the settings of the reference it is compared with
+(read from the reference's `manifest.json`), so experiment and simulation always use the same rule and metrics.
+
+| Variant | Processing |
+|---|---|
+| `volume` (default) | every replica seen through one **virtual FIB-SEM volume**: a window of the experiment's size (z, y, x), at most the box length per axis (no periodic copies), at a random position (seed; anywhere in a periodic box, inside the box with walls). Cages by their centre, positions in the window frame. Linked groups (75 nm, ≥ 5 Qt) and giant split as for the experiment; an agglomerate whose cage sphere (simulation radius) reaches a window face is `touches_border`, like a segmented cage reaching the face of the imaged volume. Nearest neighbours inside the window |
+| `box` | the whole box: links and nearest neighbours across the periodic faces (minimum image), agglomerates put together across them; agglomerates wrapping around the box (percolating) are left out of the geometry. No border |
+
+Both: the replicas are the bootstrap units (one replica → errors NaN); the voxel-based metrics use spheres of the
+simulation's Qt radius on the same 4 nm grid. Example: HEK volume 2.0 × 3.1 × 8.8 µm, box 5 µm → window
+2.0 × 3.1 × 5.0 µm.
+
+The true bond clusters of the export are not used for the comparison (they are kept in the export for checks).
