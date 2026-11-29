@@ -19,6 +19,7 @@ data/*/raw/
 data/*/segmentation/
 data/*/media/
 data/neuron_sem/colab_selection/
+data/*/cache/
 # references: derived from unpublished experimental data, not published for now (rebuilt by the notebooks)
 data/*/reference/
 

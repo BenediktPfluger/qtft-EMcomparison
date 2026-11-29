@@ -8,6 +8,7 @@ qtft-EMcomparison/
 │   ├── simulation.py          read the qtft EM export of a run (SimRun)
 │   ├── volumes.py             virtual FIB-SEM volumes: windows of the experiment's size in the simulation box
 │   ├── metrics_3d.py          3D metrics (sizes, NN, gyration, packing, D_f, g(r), within-radius curves)
+│   ├── metrics_2d.py          2D SEM metrics per FOV and agglomerate, random reference, statistics (from 02a)
 │   ├── statistics.py          bootstrap over agglomerates or replicas, replica spread
 │   ├── provenance.py          md5, git commit, manifest.json
 │   ├── datasets.py            Dataset (label, result, experiment / simulation, colour)
@@ -21,10 +22,13 @@ qtft-EMcomparison/
 │       ├── fibsem_mode.py     what both FIB-SEM modes share: settings, build_reference, reference_figures, volumes
 │       │                      for viewer and video, compare_runs (1…n runs against a reference)
 │       ├── hek_fibsem.py      HEK: settings, segmentation of the binary mask (cached)
-│       └── neuron_fibsem.py   neuron: settings, r9 instance mask + P(correct), P filter
+│       ├── neuron_fibsem.py   neuron: settings, r9 instance mask + P(correct), P filter
+│       └── neuron_sem.py      SEM reference from a FOV selection of 03a (former 02a)
 ├── notebooks/
 │   ├── 01_hek_fibsem.ipynb    HEK reference, figures and report, napari viewer, video
-│   └── 02_neuron_fibsem.ipynb neuron references (all, P ≥ 0.5, P ≥ 0.8), handover check, napari viewer, video
+│   ├── 02_neuron_fibsem.ipynb neuron references (all, P ≥ 0.5, P ≥ 0.8), handover check, napari viewer, video
+│   ├── 03a_neuron_sem_select_fovs_COLAB.ipynb  former 01a, unchanged, runs on Colab only (FOV selection, overview PDFs)
+│   └── 03b_neuron_sem_reference.ipynb          SEM reference from the selection (former 02a)
 ├── data/                      experimental data and references (see below)
 ├── legacy/                    old pipelines with their data and results (local only)
 ├── docs/                      install, datasets, processing and metrics, figures, this file
@@ -67,3 +71,20 @@ The references (`reference/`) are not in git for now: they contain data derived 
 | `report_pages/` | the report pages as PNG |
 
 Legend labels: the start of the run name (`Qt15_Ft60_L5000`, plus `anch5nm`); labels used twice get (1), (2).
+
+## Neuronal SEM (`data/neuron_sem/`)
+
+| Path | Content | Written by | In git |
+|---|---|---|---|
+| `colab_selection/<selection>/` | output of `03a` on Colab, copied from Drive: `selection/` (`selection.json`, `fov_table.csv`, `particles_with_clusters.csv`, overlap partners), overview PDFs, checks | `03a` (Colab) | no |
+| `cache/fov_metrics_<hash>.pkl` | per-FOV metrics with the random reference, reused while selection and settings are unchanged | `neuron_sem.fov_metric_cache()` | no |
+| `reference/<version>/fov_metrics.csv` | one row per FOV: counts, agglomerates, densities, random expectation, size classes, overlap | `neuron_sem.build_reference()` | no |
+| `reference/<version>/cell_metrics.csv` | one row per cell and round: all per-cell measures | `neuron_sem.build_reference()` | no |
+| `reference/<version>/cluster_metrics.csv` | one row per agglomerate: size, R_g, max diameter, elongation, area fraction, density, coordination, NN inside, border, used for shape | `neuron_sem.build_reference()` | no |
+| `reference/<version>/particle_metrics.csv` | one row per Qt of the selection: position, diameter, NN, agglomerate | `neuron_sem.build_reference()` | no |
+| `reference/<version>/summary.csv` | median per measure, condition and round with 95 % interval | `neuron_sem.build_reference()` | no |
+| `reference/<version>/fractal_dimension.csv` | size–R_g fit per round and condition | `neuron_sem.build_reference()` | no |
+| `reference/<version>/curves/` | `fov_arrays.npz` (per-FOV NN histograms, g(r), sweeps, observed and random), per-cell NN cumulative, g(r), linking sweep (CSV) | `neuron_sem.build_reference()` | no |
+| `reference/<version>/key_values.json`, `manifest.json` | headline numbers; inputs (md5), settings incl. the minimum distance, the selection record, commit | `neuron_sem.build_reference()` | no |
+
+Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.

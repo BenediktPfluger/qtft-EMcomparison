@@ -103,3 +103,24 @@ simulation's Qt radius on the same 4 nm grid. Example: HEK volume 2.0 × 3.1 × 
 2.0 × 3.1 × 5.0 µm.
 
 The true bond clusters of the export are not used for the comparison (they are kept in the export for checks).
+
+## 2D SEM (`qtft_em.metrics_2d`, `modes.neuron_sem`)
+
+Ported from notebook 02a (and its module semmetrics.py) without changing what they compute; the settings are one
+`SemSettings` object, random numbers come from generators passed in.
+
+| Step | Definition |
+|---|---|
+| FOV | analysed frame 1024 × 725 px (above the data bar) at the image's pixel size |
+| overlaps | where FOVs of one overview overlap, the shared area is counted only in the first-acquired FOV (rectangles from the selection); Qt by centre, agglomerates by centroid; FOVs linked by overlaps form an overlap group with one frame, its agglomerates are found once on all its counted Qt (incl. partner FOVs outside the selection) and counted in the FOV holding most of their Qt |
+| agglomerates | linked groups, centres ≤ 75 nm apart, ≥ 5 Qt (the rule of the selection); border: a Qt centre within 75 nm of the outer border of the overlap group's area; border agglomerates are counted but not used for shape measures |
+| random reference | per FOV, 20 placements of the same number of Qt in the whole frame (minimum centre distance = 1st percentile of the observed nearest-neighbour distances, 30.6 nm), counted with the same window; seeded by the image key |
+| per FOV | Qt and agglomerates per µm², share of Qt in agglomerates (and for the random reference), share with a neighbour ≤ 75 nm, size classes, NN histogram, g(r) with translation edge correction, linking-distance sweep 40–120 nm |
+| per cell | sums over the cell's FOVs (cells with ≥ `min_fovs_per_cell` FOVs), then ratios; excess share = observed − random |
+| per agglomerate | R_g, max diameter, elongation, hull area grown by the mean Qt radius, Qt area fraction, coordination (neighbours ≤ 75 nm), NN inside |
+| summary | median over cells with a 95 % interval (cells resampled, 10 000 times); size–R_g fit D on agglomerates not at the border, interval from resampling cells |
+
+Reproduction of the R3 reference (`tests/test_metrics_2d.py::test_reproduce_legacy_02a`): FOV, cell, particle and
+summary tables and the per-FOV metrics with their random reference are identical to 02a; agglomerates identical as a
+set (the numbering of equally large agglomerates in one overlap group depends on the pandas version); D = 1.562 equal,
+its interval differs in the third digit (02a drew it from the random stream of its figures).
