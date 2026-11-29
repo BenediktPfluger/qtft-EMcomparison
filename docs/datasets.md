@@ -24,7 +24,13 @@ all volumes.
 | `glutamate_data_corrected_wholepixel_normalised_20261122.tif` | registration-corrected image, the frame of all masks (viewer and video) |
 | `FIB-SEM_neurons_glutamate_raw_imaging_data.tif` | raw image (viewing only) |
 
-A curated cage mask will replace the r9 mask; it becomes a new reference version.
+References (`notebooks/02_neuron_fibsem.ipynb`): the r9 mask in three variants of the object probability
+table, `r9-all_…` (1336 cages), `r9-p0.5_…` (P(correct) ≥ 0.5: 1020 cages) and `r9-p0.8_…` (≥ 0.8: 820 cages). The
+mask centroids equal the positions of the probability table (to 0.05 voxel). Check against the curation handover
+(all r9 cages, DBSCAN 75 nm, min 5): nearest neighbour median 58.7 nm, 57 % in 43 agglomerates (largest 53), 26.5 %
+without another cage within 75 nm, all reproduced.
+
+A curated cage mask will replace the r9 mask: a new `mask_file` and `mask_version` give a new reference version.
 
 ## `neuron_sem`: 2D SEM of glutamate-stimulated neurons
 

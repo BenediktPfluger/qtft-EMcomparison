@@ -68,6 +68,11 @@ at 0.6 × the expected cage radius, one core per cage; fallback: peak_local_max 
 table (centroid in voxels and nm, voxels, volume, equivalent diameter). Ported from the HEK pipeline (notebook 01);
 it reproduces its label volume voxel for voxel.
 
+Neuronal FIB-SEM: the r9 instance mask is already one id per cage; the cage table comes from its regions (centroid,
+voxels, volume) and gets P(correct) and the main reason from the object probability table (`id_in_standard_file` =
+mask id). A reference uses all cages or only those with P(correct) ≥ `p_min` (0.5, 0.8); left-out cages are marked
+`included = False` in `cages.csv` and are not part of any metric or voxel.
+
 Agglomerates touching the border of the imaged volume (their voxels reach a face) are flagged
 (`touches_border`); their size and shape are lower bounds.
 

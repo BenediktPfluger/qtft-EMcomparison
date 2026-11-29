@@ -13,15 +13,16 @@ The experimental data are processed once into versioned references; a simulation
 the same way and compared with every reference it is meant for. The package reads the export files of a qtft run
 and never imports qtft.
 
-Status: under construction. Working: the HEK FIB-SEM reference (`notebooks/01_hek_fibsem.ipynb`) and the
-comparison of qtft runs with it (`hek_fibsem.compare_runs`).
+Status: under construction. Working: the HEK and neuronal FIB-SEM references (`notebooks/01_hek_fibsem.ipynb`,
+`02_neuron_fibsem.ipynb`) and the comparison of qtft runs with them (`hek_fibsem.compare_runs`,
+`neuron_fibsem.compare_runs`).
 
 ## Layout
 
 | Folder | Content |
 |---|---|
 | `src/qtft_em/` | the Python package `qtft_em` |
-| `notebooks/` | one notebook per mode (references, viewer, video) and the comparison of runs; `01_hek_fibsem.ipynb` so far |
+| `notebooks/` | one notebook per mode (references, viewer, video) and the comparison of runs; `01`, `02` so far |
 | `data/<mode>/raw/` | experimental input data (not in git) |
 | `data/<mode>/reference/<version>/` | the reference of one data version: tables, figures, report (not in git) |
 | `docs/` | installation, datasets, processing and metrics, figures, repository structure |

@@ -18,10 +18,13 @@ qtft-EMcomparison/
 │   ├── figures/fibsem.py      the FIB-SEM figure set and the key values of the report cover
 │   └── modes/
 │       ├── fibsem.py          FIB-SEM analysis (both FIB-SEM modes), a simulation run processed like it, save / load, figures
-│       └── hek_fibsem.py      HEK reference: segmentation cache, build, figures, volumes for viewer and video;
-│                              compare_runs (1…n runs against the reference)
+│       ├── fibsem_mode.py     what both FIB-SEM modes share: settings, build_reference, reference_figures, volumes
+│       │                      for viewer and video, compare_runs (1…n runs against a reference)
+│       ├── hek_fibsem.py      HEK: settings, segmentation of the binary mask (cached)
+│       └── neuron_fibsem.py   neuron: settings, r9 instance mask + P(correct), P filter
 ├── notebooks/
-│   └── 01_hek_fibsem.ipynb    HEK reference, figures and report, napari viewer, video
+│   ├── 01_hek_fibsem.ipynb    HEK reference, figures and report, napari viewer, video
+│   └── 02_neuron_fibsem.ipynb neuron references (all, P ≥ 0.5, P ≥ 0.8), handover check, napari viewer, video
 ├── data/                      experimental data and references (see below)
 ├── legacy/                    old pipelines with their data and results (local only)
 ├── docs/                      install, datasets, processing and metrics, figures, this file
@@ -33,11 +36,11 @@ qtft-EMcomparison/
 | Path | Content | Written by | In git |
 |---|---|---|---|
 | `raw/` | experimental input data | copied by hand | no |
-| `segmentation/cage_labels.tif` | uint16 cage label volume (HEK) | `hek_fibsem.segment()` | no |
-| `segmentation/cages.csv` | one row per cage: label, centroid (voxel, nm), voxels, volume, equivalent diameter | `hek_fibsem.segment()` | no |
-| `segmentation/segmentation.json` | input (path, size, md5), settings, counts, commit; the cache is reused while input and settings match | `hek_fibsem.segment()` | no |
+| `segmentation/cage_labels.tif` | uint16 cage label volume (HEK; the neuron uses its r9 mask) | `hek_fibsem.segment()` | no |
+| `segmentation/cages.csv` | one row per cage: label, centroid (voxel, nm), voxels, volume, equivalent diameter (neuron: + `p_correct`, `main_reason`) | `segment()` of the mode | no |
+| `segmentation/segmentation.json` | inputs (path, size, md5), settings, counts, commit; the cache is reused while inputs and settings match | `segment()` of the mode | no |
 | `reference/<version>/manifest.json` | inputs with md5, all settings, segmentation counts, volume shape, date, commit | `build_reference()` | no |
-| `reference/<version>/cages.csv` | cage table + `component`, `component_size`, `agglomerate`, `agglomerated`, `isolated` | `build_reference()` | no |
+| `reference/<version>/cages.csv` | cage table + `included` (selection, e.g. P filter) and, for included cages, `component`, `component_size`, `agglomerate`, `agglomerated`, `isolated` | `build_reference()` | no |
 | `reference/<version>/agglomerates.csv` | one row per agglomerate: size, centre, extent, NN, R_g, κ², axis ratios, eigenvalues (centres and voxels), packing, `touches_border` | `build_reference()` | no |
 | `reference/<version>/size_distribution.csv` | agglomerates per size | `build_reference()` | no |
 | `reference/<version>/fractal_dimensions.csv` | D_f, d_n, d_m with errors, error method, fit window | `build_reference()` | no |
@@ -48,11 +51,12 @@ qtft-EMcomparison/
 | `reference/<version>/report_pages/` | the report pages as PNG (quick look) | `reference_figures()` | no |
 | `media/*.mp4` | raw / segmentation videos | notebook, `video.raw_vs_segmentation()` | no |
 
-Reference version names: `mask-<mask version>_link<link distance>nm-min<min Qt>[_split<split size>]` (HEK).
+Reference version names: HEK `mask-<mask version>_link<link distance>nm-min<min Qt>[_split<split size>]`; neuron
+`<mask version>-<all | p<P min>>_link…` (e.g. `r9-p0.5_link75nm-min5_split2800`).
 
 The references (`reference/`) are not in git for now: they contain data derived from unpublished experiments (cage positions, agglomerates, figures). They are rebuilt by the notebooks.
 
-## Comparison of runs (`hek_fibsem.compare_runs(run_dirs, out_dir)`)
+## Comparison of runs (`hek_fibsem.compare_runs`, `neuron_fibsem.compare_runs(run_dirs, out_dir, version=…)`)
 
 | Path in `out_dir` | Content |
 |---|---|
