@@ -1,0 +1,287 @@
+"""The FIB-SEM figure set, the same for hek_fibsem and neuron_fibsem.
+
+Every panel function draws one axes from a list of datasets (the experiment and 0…n simulation runs, see
+qtft_em.datasets), so the same function shows the reference alone, one run or several runs. FIGURES lists the
+panels in report order: (name, title, caption, function). A new figure = one function + one line in FIGURES.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ..style import GUIDE_LW
+
+QT_SHELL_NM = 42.0          # Qt shell diameter: dotted reference line in the distance plots
+MS = 3                      # scatter marker area (pt²)
+
+
+# ------------------------------------------------------------------------------------------------ helpers
+def _step_hist(ax, values, bins, d):
+    """Histogram as the fraction of all values per bin (sums to 1 over the full range), step line."""
+    values = np.asarray(values, float)
+    values = values[np.isfinite(values)]
+    if not len(values):
+        return
+    h, e = np.histogram(values, bins=bins)
+    ax.stairs(h / len(values), e, color=d.color, lw=0.8, label=d.label)
+
+
+def _shell_line(ax):
+    ax.axvline(QT_SHELL_NM, color="0.5", ls=":", lw=GUIDE_LW)
+
+
+def _legend(ax, ds):
+    if len(ds) > 1:
+        ax.legend(loc="best", handlelength=1.2)
+
+
+def _table(d):
+    t = d.res["table"]
+    if "excluded_geometry" in t.columns:
+        t = t[~t["excluded_geometry"].astype(bool)]
+    return t
+
+
+# ------------------------------------------------------------------------------------------------ panels
+def p_agglomeration(ax, ds):
+    """Share of cages agglomerated, in small groups, isolated: one bar group per category."""
+    cats = [("frac_agglomerated", "≥ 5"), ("frac_small_groups", "2–4"), ("frac_isolated", "1")]
+    w = 0.8 / max(1, len(ds))
+    for k, d in enumerate(ds):
+        kv = d.res["key_values"]
+        x = np.arange(len(cats)) + (k - (len(ds) - 1) / 2) * w
+        ax.bar(x, [100 * (kv.get(c) or 0) for c, _ in cats], width=w, color=d.color, label=d.label)
+    ax.set_xticks(range(len(cats)), [n for _, n in cats])
+    ax.tick_params(axis="x", which="minor", bottom=False, top=False)
+    ax.set_xlabel("Qt in the linked group")
+    ax.set_ylabel("Qt (%)")
+    _legend(ax, ds)
+
+
+def p_size_distribution(ax, ds):
+    for d in ds:
+        sd = d.res["size_distribution"]
+        if len(sd):
+            ax.plot(sd["n_qt"], sd["n_agglomerates"] / sd["n_agglomerates"].sum(), "o", ms=2, mfc="none",
+                    mew=0.6, color=d.color, label=d.label)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("Qt per agglomerate")
+    ax.set_ylabel("fraction of agglomerates")
+    _legend(ax, ds)
+
+
+def p_nn_all(ax, ds):
+    for d in ds:
+        if "nn_all" in d.res:
+            _step_hist(ax, d.res["nn_all"], np.arange(0, 305, 5.0), d)
+    _shell_line(ax)
+    ax.set_xlim(0, 300)
+    ax.set_xlabel("nearest Qt, all Qt (nm)")
+    ax.set_ylabel("fraction of Qt per bin")
+    _legend(ax, ds)
+
+
+def p_nn_inside(ax, ds):
+    for d in ds:
+        _step_hist(ax, d.res["nn_pooled"], np.arange(0, 101, 2.0), d)
+        peak = d.res["key_values"].get("nn_peak_nm")
+        if peak is not None:
+            ax.axvline(peak, color=d.color, lw=GUIDE_LW)
+    _shell_line(ax)
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("nearest Qt in the agglomerate (nm)")
+    ax.set_ylabel("fraction of Qt per bin")
+    _legend(ax, ds)
+
+
+def p_rg_vs_n(ax, ds):
+    """Radius of gyration against agglomerate size, linear axes."""
+    for d in ds:
+        t = _table(d).dropna(subset=["Rg_nm"])
+        ax.scatter(t["n_qt"], t["Rg_nm"], s=MS, color=d.color, lw=0, label=d.label)
+    ax.set_xlim(left=0)
+    ax.set_ylim(bottom=0)
+    ax.set_xlabel("Qt per agglomerate")
+    ax.set_ylabel("$R_\\mathrm{g}$ (nm)")
+    _legend(ax, ds)
+
+
+def p_rg_vs_n_fit(ax, ds):
+    """N against Rg, log-log, with the D_f fit (agglomerates with N >= 10)."""
+    for d in ds:
+        t = _table(d).dropna(subset=["Rg_nm"])
+        ax.scatter(t["Rg_nm"], t["n_qt"], s=MS, color=d.color, lw=0, label=d.label)
+        fr = d.res["fractal"].set_index("quantity")
+        if "D_f" in fr.index and np.isfinite(fr.loc["D_f", "value"]):
+            big = t[t["n_qt"] >= 10]
+            if len(big) >= 2:
+                Df = fr.loc["D_f", "value"]
+                c0 = np.log(big["n_qt"]).mean() - Df * np.log(big["Rg_nm"]).mean()
+                x = np.array([big["Rg_nm"].min(), big["Rg_nm"].max()])
+                ax.plot(x, np.exp(c0) * x**Df, color=d.color, lw=GUIDE_LW, ls="--",
+                        label=f"$D_\\mathrm{{f}}$ = {Df:.2f}")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("$R_\\mathrm{g}$ (nm)")
+    ax.set_ylabel("Qt per agglomerate")
+    ax.legend(loc="upper left", handlelength=1.2)
+
+
+def p_kappa2(ax, ds):
+    for d in ds:
+        _step_hist(ax, _table(d)["kappa2"].dropna(), np.linspace(0, 1, 21), d)
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("shape anisotropy $\\kappa^2$")
+    ax.set_ylabel("fraction of agglomerates")
+    _legend(ax, ds)
+
+
+def p_axis_ratios(ax, ds):
+    for d in ds:
+        t = _table(d).dropna(subset=["axis_ba"])
+        ax.scatter(t["axis_ba"], t["axis_ca"], s=MS, color=d.color, lw=0, label=d.label)
+    ax.plot([0, 1], [0, 1], color="0.5", ls="--", lw=GUIDE_LW)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_xlabel("b/a")
+    ax.set_ylabel("c/a")
+    _legend(ax, ds)
+
+
+def p_packing(ax, ds):
+    for d in ds:
+        t = _table(d).dropna(subset=["packing_fraction"])
+        ax.scatter(t["n_qt"], t["packing_fraction"], s=MS, color=d.color, lw=0, label=d.label)
+    ax.set_xscale("log")
+    ax.set_xlabel("Qt per agglomerate")
+    ax.set_ylabel("packing fraction")
+    _legend(ax, ds)
+
+
+def p_pair_correlation(ax, ds):
+    for d in ds:
+        ax.plot(d.res["gr_r_nm"], d.res["gr"], color=d.color, lw=0.8, label=d.label)
+    _shell_line(ax)
+    ax.axhline(1, color="0.5", ls="--", lw=GUIDE_LW)
+    ax.set_xlim(left=0)
+    ax.set_xlabel("$r$ (nm)")
+    ax.set_ylabel("$g(r)$ in agglomerates")
+    _legend(ax, ds)
+
+
+def _within(ax, ds, key, ylabel, sym):
+    for d in ds:
+        c = d.res.get(key)
+        if c is None:
+            continue
+        R = d.res["R"]
+        ax.plot(R, c["curve"], color=d.color, lw=0.8, label=d.label)
+        m = np.asarray(c["fit_mask"], bool)
+        if m.sum() >= 2 and np.isfinite(c["slope"]):
+            y = c["curve"][m]
+            c0 = np.log(y).mean() - c["slope"] * np.log(R[m]).mean()
+            ax.plot(R[m], np.exp(c0) * R[m] ** c["slope"], color=d.color, ls="--", lw=GUIDE_LW,
+                    label=f"${sym}$ = {c['slope']:.2f}")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("$R$ (nm)")
+    ax.set_ylabel(ylabel)
+    ax.legend(loc="upper left", handlelength=1.2)
+
+
+def _slope(ax, ds, key, ylabel):
+    for d in ds:
+        c = d.res.get(key)
+        if c is not None:
+            ax.plot(d.res["R"], c["local_slope"], color=d.color, lw=0.8, label=d.label)
+    ax.axhline(3, color="0.5", ls=":", lw=GUIDE_LW)
+    ax.set_xscale("log")
+    ax.set_ylim(0, 4)
+    ax.set_xlabel("$R$ (nm)")
+    ax.set_ylabel(ylabel)
+    _legend(ax, ds)
+
+
+def p_neighbours(ax, ds):
+    _within(ax, ds, "neighbours", "neighbours within $R$, $\\langle N(R)\\rangle$", "d_\\mathrm{n}")
+
+
+def p_neighbours_slope(ax, ds):
+    _slope(ax, ds, "neighbours", "local slope d log $N$ / d log $R$")
+
+
+def p_volume(ax, ds):
+    _within(ax, ds, "volume", "volume within $R$, $\\langle M(R)\\rangle$ (nm$^3$)", "d_\\mathrm{m}")
+
+
+def p_volume_slope(ax, ds):
+    _slope(ax, ds, "volume", "local slope d log $M$ / d log $R$")
+
+
+# ------------------------------------------------------------------------------------------------ registry
+FIGURES = [
+    ("agglomeration", "Qt in agglomerates",
+     "Share of all Qt in agglomerates (linked groups, centres ≤ 75 nm apart, ≥ 5 Qt), in smaller linked groups "
+     "(2–4 Qt) and isolated (no other Qt within 75 nm).", p_agglomeration),
+    ("size_distribution", "agglomerate sizes",
+     "Fraction of agglomerates with a given number of Qt (log-log).", p_size_distribution),
+    ("nn_all", "nearest neighbour, all Qt",
+     "Distance of every Qt to the nearest other Qt (fraction per 5 nm bin). Dotted: Qt shell diameter 42 nm.", p_nn_all),
+    ("nn_inside", "nearest neighbour in agglomerates",
+     "Distance of every Qt to the nearest Qt of the same agglomerate, agglomerates with ≥ 6 Qt (fraction per 2 nm "
+     "bin); solid line: peak. Dotted: Qt shell diameter 42 nm.", p_nn_inside),
+    ("rg_vs_n", "radius of gyration",
+     "Radius of gyration (root-mean-square distance of the Qt centres from their centroid) against the number of "
+     "Qt of every agglomerate, linear axes.", p_rg_vs_n),
+    ("rg_vs_n_fractal", "fractal dimension",
+     "Qt per agglomerate against the radius of gyration (log-log); dashed: N ~ R_g^D_f fitted to agglomerates "
+     "with ≥ 10 Qt.", p_rg_vs_n_fit),
+    ("kappa2", "shape anisotropy",
+     "Relative shape anisotropy κ² of the gyration tensor of the Qt centres (0 sphere, 1 line), agglomerates "
+     "with ≥ 10 Qt (fraction per bin of 0.05).", p_kappa2),
+    ("axis_ratios", "axis ratios",
+     "Principal axis ratios c/a against b/a of the gyration tensor, agglomerates with ≥ 10 Qt; (1, 1) spherical, "
+     "dashed b/a = c/a (prolate).", p_axis_ratios),
+    ("packing", "packing fraction",
+     "Volume of 55 nm spheres / convex hull around the particles, agglomerates with ≥ 10 Qt.", p_packing),
+    ("pair_correlation", "pair correlation",
+     "g(r) inside agglomerates with ≥ 10 Qt, density = N / hull volume of the centres, pooled. Dotted: 42 nm; "
+     "dashed: g = 1. Finite size pulls g below 1 at large r.", p_pair_correlation),
+    ("neighbours_within_radius", "neighbours within radius",
+     "Mean number of other Qt centres within R of a Qt centre, agglomerates with ≥ 10 Qt; dashed: power-law fit "
+     "(slope d_n) over the fit window.", p_neighbours),
+    ("neighbours_local_slope", "neighbours: local slope",
+     "Local slope of <N(R)>; dotted: 3 (space-filling).", p_neighbours_slope),
+    ("volume_within_radius", "volume within radius",
+     "Mean occupied volume (segmented voxels; simulation: 55 nm spheres on the same 4 nm grid) within R of a Qt "
+     "centre, agglomerates with ≥ 10 Qt; dashed: power-law fit (slope d_m).", p_volume),
+    ("volume_local_slope", "volume: local slope",
+     "Local slope of <M(R)>; dotted: 3.", p_volume_slope),
+]
+
+
+# key values on the cover page of a report: (key, label, format)
+KEY_ROWS = [
+    ("n_qt", "Qt", "d"),
+    ("n_agglomerates", "agglomerates (≥ 5 Qt, 75 nm)", "d"),
+    ("frac_agglomerated", "share of Qt agglomerated", ".3f"),
+    ("frac_small_groups", "share of Qt in groups of 2–4", ".3f"),
+    ("frac_isolated", "share of Qt isolated", ".3f"),
+    ("largest_agglomerate_qt", "largest agglomerate (Qt)", "d"),
+    ("median_agglomerate_qt", "median agglomerate (Qt)", ".0f"),
+    ("nn_all_median_nm", "nearest Qt, all Qt, median (nm)", ".1f"),
+    ("nn_median_nm", "nearest Qt in agglomerates, median (nm)", ".1f"),
+    ("nn_peak_nm", "nearest Qt in agglomerates, peak (nm)", ".0f"),
+    ("gr_peak_nm", "g(r) peak (nm)", ".0f"),
+    ("median_kappa2", "κ², median", ".3f"),
+    ("median_axis_ba", "b/a, median", ".3f"),
+    ("median_axis_ca", "c/a, median", ".3f"),
+    ("Df", "D_f", ".2f"),
+    ("Df_err_stat", "D_f error", ".2f"),
+    ("dn", "d_n", ".2f"),
+    ("dn_fit_R_nm", "d_n fit range (nm)", ".0f"),
+    ("dm", "d_m", ".2f"),
+    ("dm_fit_R_nm", "d_m fit range (nm)", ".0f"),
+    ("n_agglomerates_touches_border", "agglomerates at the volume border", "d"),
+]

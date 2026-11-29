@@ -65,3 +65,25 @@ def test_touches_border():
     hit = touches_border(P, lab, lower=[0, 0, 0], upper=[100, 100, 100], margin_nm=10)
     assert hit.to_dict() == {1: True, 2: False}
     assert isinstance(hit, pd.Series)
+
+
+def test_split_giants_cuts_two_lobes_at_the_neck():
+    from qtft_em.agglomerates import split_giants
+    rng = np.random.default_rng(0)
+
+    def lobe(c, n=600, r=250.0):
+        d = rng.normal(size=(n, 3))
+        d *= (r * rng.random(n) ** (1 / 3) / np.linalg.norm(d, axis=1))[:, None]
+        return np.asarray(c, float) + d
+
+    neck = np.c_[np.full(16, 500.0), np.full(16, 500.0), np.linspace(750, 1450, 16)]   # one chain, 47 nm steps
+    P = np.vstack([lobe((500, 500, 500)), lobe((500, 500, 1700)), neck])
+    g = linked_groups(P)
+    assert g["agglomerate"].max() == 1                                   # one linked agglomerate
+    agg = split_giants(P, g["agglomerate"], split_min_qt=1000)
+    assert set(np.unique(agg)) == {1, 2}                                 # two pieces, all still agglomerated
+    assert (agg[:600] == agg[0]).all() and (agg[600:1200] == agg[600]).all() and agg[0] != agg[600]
+    assert np.array_equal(split_giants(P, g["agglomerate"], split_min_qt=5000), g["agglomerate"])   # too small
+    ball = lobe((0, 0, 0), n=1500, r=300.0) + 1000
+    gb = linked_groups(ball)
+    assert np.array_equal(split_giants(ball, gb["agglomerate"], split_min_qt=1000), gb["agglomerate"])  # solid: whole

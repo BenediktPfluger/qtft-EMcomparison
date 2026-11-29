@@ -9,6 +9,11 @@ lengths, positions in [0, L)); `unwrap_groups` then puts every component togethe
 flags components that wrap around the box (percolating). `touches_border` flags components that reach the border
 of a finite imaged volume.
 
+Giant split (`split_giants`, applied after the linking, to experiment and simulation alike): an agglomerate of at
+least `SPLIT_MIN_QT` cages is binned into a coarse occupancy grid, dilated, and cut by a distance-transform
+watershed at its thin necks (at most `SPLIT_MAX_PIECES` pieces; solid agglomerates without two separated density
+lobes stay whole). Ported from the HEK pipeline (notebook 02, phase 2b) with its settings.
+
 Pure functions: arrays in, arrays / tables out. No file I/O, no matplotlib.
 """
 
@@ -16,6 +21,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from scipy import ndimage as ndi
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import breadth_first_order, connected_components
 from scipy.spatial import cKDTree
@@ -24,6 +30,14 @@ LINK_NM = 75.0          # centre-to-centre linking distance (nm)
 MIN_QT = 5              # cages per agglomerate (at least)
 AXES = ("z", "y", "x")  # axis order of the position arrays
 UNWRAP_TOL_NM = 1e-6
+
+# giant split (legacy HEK settings)
+SPLIT_MIN_QT = 2800     # only agglomerates with at least this many cages are split candidates
+SPLIT_BIN_NM = 80.0     # occupancy-grid resolution (about one shell diameter)
+SPLIT_DILATE = 1        # dilation of the occupancy grid (bins)
+SPLIT_SEED_NM = 300.0   # minimum distance between lobe centres
+SPLIT_SMOOTH = 2.0      # Gaussian smoothing of the distance transform (bins)
+SPLIT_MAX_PIECES = 4    # at most this many pieces per giant
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -150,3 +164,68 @@ def touches_border(points, labels, lower, upper, margin_nm: float = 0.0) -> pd.S
     for g in np.unique(lab[near & (lab > 0)]):
         hit[int(g)] = True
     return hit
+
+
+def split_cluster_watershed(P, bin_nm: float = SPLIT_BIN_NM, dilate_iter: int = SPLIT_DILATE,
+                            seed_min_dist_nm: float = SPLIT_SEED_NM, smooth_bins: float = SPLIT_SMOOTH,
+                            max_pieces: int | None = SPLIT_MAX_PIECES) -> np.ndarray:
+    """Split one agglomerate (member positions P, nm) at its necks: piece 1..k per member (all 1 = not split).
+
+    The centres are binned into an occupancy grid (bin_nm), dilated, and the Gaussian-smoothed distance transform
+    is flooded from its peaks (at least seed_min_dist_nm apart; the max_pieces strongest kept). Members in an
+    occupancy piece without a seed join the piece of their nearest seeded member.
+    """
+    from skimage.feature import peak_local_max
+    from skimage.segmentation import watershed
+    P = _as_points(P)
+    m = len(P)
+    if m < 4:
+        return np.ones(m, int)
+    idx = np.floor((P - P.min(0)) / bin_nm).astype(int) + dilate_iter + 1
+    occ = np.zeros(idx.max(0) + dilate_iter + 2, bool)
+    occ[tuple(idx.T)] = True
+    if dilate_iter > 0:
+        occ = ndi.binary_dilation(occ, iterations=dilate_iter)
+    edt = ndi.distance_transform_edt(occ)
+    edt = ndi.gaussian_filter(edt, smooth_bins) if smooth_bins else edt
+    peaks = peak_local_max(edt, min_distance=max(1, int(round(seed_min_dist_nm / bin_nm))), labels=occ,
+                           exclude_border=False)
+    if len(peaks) < 2:
+        return np.ones(m, int)
+    if max_pieces is not None and len(peaks) > max_pieces:
+        peaks = peaks[np.argsort(edt[tuple(peaks.T)])[::-1][:max_pieces]]
+    markers = np.zeros(occ.shape, np.int32)
+    for i, pk in enumerate(peaks, 1):
+        markers[tuple(pk)] = i
+    sub = watershed(-edt, markers=markers, mask=occ)[tuple(idx.T)]
+    unseeded = sub == 0
+    if unseeded.all():
+        return np.ones(m, int)
+    if unseeded.any():
+        seeded = np.flatnonzero(~unseeded)
+        sub[unseeded] = sub[seeded[cKDTree(P[seeded]).query(P[unseeded])[1]]]
+    remap = {c: i + 1 for i, c in enumerate(sorted(set(sub.tolist())))}
+    return np.array([remap[c] for c in sub])
+
+
+def split_giants(points, agglomerate, min_qt: int = MIN_QT, split_min_qt: int = SPLIT_MIN_QT, **kw) -> np.ndarray:
+    """Agglomerate labels after splitting every agglomerate of >= split_min_qt cages at its necks
+    (split_cluster_watershed; positions unwrapped). Pieces with fewer than min_qt cages are not agglomerated (0).
+    The result is renumbered by size (1 = largest)."""
+    P = _as_points(points)
+    agg = np.asarray(agglomerate).astype(int).copy()
+    ids, sizes = np.unique(agg[agg > 0], return_counts=True)
+    nxt = int(agg.max()) + 1 if len(agg) else 1
+    for g in ids[sizes >= split_min_qt]:
+        members = np.flatnonzero(agg == g)
+        piece = split_cluster_watershed(P[members], **kw)
+        for k in range(2, int(piece.max()) + 1):
+            agg[members[piece == k]] = nxt
+            nxt += 1
+    counts = np.bincount(agg)
+    agg[(agg > 0) & (counts[agg] < min_qt)] = 0
+    out = np.zeros_like(agg)
+    sel = agg > 0
+    if sel.any():
+        out[sel] = _number_by_size(np.unique(agg[sel], return_inverse=True)[1])
+    return out

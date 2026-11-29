@@ -1,0 +1,155 @@
+"""HEK FIB-SEM: reference built from the binary cage mask of one HEK293T cell.
+
+    mask (data/hek_fibsem/raw/) → cages (segmentation, cached in data/hek_fibsem/segmentation/)
+    → agglomerates (linked groups 75 nm, ≥ 5 Qt; giants ≥ 2800 Qt split at their necks)
+    → FIB-SEM analysis → data/hek_fibsem/reference/<version>/
+
+The segmentation is reused while its inputs (md5) and settings are unchanged. Writes files; no matplotlib.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import tifffile
+
+from .. import DATA_DIR
+from .. import metrics_3d as m3
+from .. import provenance, segmentation
+from ..agglomerates import LINK_NM, MIN_QT, SPLIT_MIN_QT, linked_groups, split_giants
+from ..datasets import datasets
+from .fibsem import FibsemSettings, analyse, load_result, save_result, write_figures
+
+MODE = "hek_fibsem"
+MODE_DIR = DATA_DIR / MODE
+RAW_DIR = MODE_DIR / "raw"
+SEG_DIR = MODE_DIR / "segmentation"
+REF_DIR = MODE_DIR / "reference"
+MEDIA_DIR = MODE_DIR / "media"
+
+
+@dataclass(frozen=True)
+class HekSettings:
+    """Inputs and settings of the HEK reference."""
+    mask_file: str = "Binary_Masks_FIB-SEM_HEK_AggSen_v2.tif"
+    raw_file: str = "FIB-SEM_HEK_AggSen.tif"                 # viewer and video only
+    mask_version: str = "v2"
+    voxel_nm: tuple = segmentation.VOXEL_NM
+    min_voxels: int = segmentation.MIN_VOXELS
+    flag_factor: float = segmentation.FLAG_FACTOR
+    core_frac: float = segmentation.CORE_FRAC
+    link_nm: float = LINK_NM
+    min_qt: int = MIN_QT
+    split_min_qt: int | None = SPLIT_MIN_QT                 # giant split (None = off)
+    fibsem: FibsemSettings = field(default_factory=FibsemSettings)
+
+    @property
+    def version(self) -> str:
+        """Folder name of the reference: mask version and agglomerate rule."""
+        split = f"_split{self.split_min_qt}" if self.split_min_qt else ""
+        return f"mask-{self.mask_version}_link{self.link_nm:g}nm-min{self.min_qt}{split}"
+
+    def segmentation_settings(self) -> dict:
+        return {k: getattr(self, k) for k in ("mask_file", "voxel_nm", "min_voxels", "flag_factor", "core_frac")}
+
+    def as_dict(self) -> dict:
+        d = asdict(self)
+        d["version"] = self.version
+        return d
+
+
+# ------------------------------------------------------------------------------------------------ segmentation
+def segment(settings: HekSettings = HekSettings(), force: bool = False) -> tuple[np.ndarray, pd.DataFrame, dict]:
+    """Cage labels and cage table, from the cache in segmentation/ if inputs and settings are unchanged."""
+    mask_path = RAW_DIR / settings.mask_file
+    labels_path, table_path, info_path = (SEG_DIR / "cage_labels.tif", SEG_DIR / "cages.csv",
+                                          SEG_DIR / "segmentation.json")
+    record = provenance.file_record(mask_path, MODE_DIR)
+    seg_settings = json.loads(json.dumps(settings.segmentation_settings()))
+    if not force and info_path.exists() and labels_path.exists() and table_path.exists():
+        info = json.loads(info_path.read_text())
+        if info.get("input") == record and info.get("settings") == seg_settings:
+            return tifffile.imread(labels_path), pd.read_csv(table_path), info
+    mask = tifffile.imread(mask_path)
+    labels, table, stats = segmentation.segment_binary_mask(mask, settings.voxel_nm, settings.min_voxels,
+                                                            settings.flag_factor, settings.core_frac)
+    del mask
+    SEG_DIR.mkdir(parents=True, exist_ok=True)
+    tifffile.imwrite(labels_path, labels, compression="zlib")
+    table.to_csv(table_path, index=False)
+    info = {"input": record, "settings": seg_settings, "result": stats, "shape_zyx": list(labels.shape),
+            "qtft_em_commit": provenance.git_commit()}
+    info_path.write_text(json.dumps(info, indent=2) + "\n")
+    return labels, table, info
+
+
+# ------------------------------------------------------------------------------------------------ reference
+def build_reference(settings: HekSettings = HekSettings(), force_segmentation: bool = False,
+                    figures: bool = True) -> Path:
+    """Build the HEK reference and write it to reference/<version>/ (tables, curves, manifest; figures and
+    report.pdf if figures). Returns the folder."""
+    labels, cages, seg_info = segment(settings, force_segmentation)
+    P = cages[["z_nm", "y_nm", "x_nm"]].to_numpy()
+    groups = linked_groups(P, settings.link_nm, settings.min_qt)
+    if settings.split_min_qt:
+        groups["agglomerate"] = split_giants(P, groups["agglomerate"], settings.min_qt, settings.split_min_qt)
+        groups["agglomerated"] = groups["agglomerate"] > 0
+    cages = pd.concat([cages, groups], axis=1)
+    agg = cages["agglomerate"].to_numpy()
+    fs = settings.fibsem
+    sizes = pd.Series(agg[agg > 0]).value_counts()
+    voxels, border = segmentation.group_voxels(labels, cages["label"], agg, sizes.index[sizes >= fs.shape_min],
+                                               settings.voxel_nm, fs.voxel_subsample)
+    shape_zyx = labels.shape
+    del labels
+    res = analyse(P, agg, voxels=voxels, border=border, settings=fs)
+    res["nn_all"] = m3.nearest_neighbour(P)
+    summary = m3.agglomeration_summary(groups)
+    summary["volume_zyx_nm"] = [n * v for n, v in zip(shape_zyx, settings.voxel_nm)]
+    res["key_values"] = {**summary, "nn_all_median_nm": float(np.median(res["nn_all"])), **res["key_values"]}
+
+    out = REF_DIR / settings.version
+    save_result(res, out)
+    cages.to_csv(out / "cages.csv", index=False)
+    man = provenance.manifest(
+        inputs=[seg_info["input"]], settings=settings.as_dict(), mode=MODE, version=settings.version,
+        segmentation=seg_info["result"], volume_shape_zyx=list(shape_zyx))
+    provenance.write_manifest(out / "manifest.json", man)
+    if figures:
+        reference_figures(out)
+    return out
+
+
+def reference_figures(ref_dir) -> Path:
+    """Figures and report.pdf of a reference (the experiment alone)."""
+    ref_dir = Path(ref_dir)
+    man = provenance.read_manifest(ref_dir / "manifest.json")
+    notes = [f"Reference {man['version']} ({MODE}), built {man['created']}, qtft_em {man['qtft_em_commit']}.",
+             f"Input: {man['inputs'][0]['path']} (md5 {man['inputs'][0]['md5']}).",
+             "Agglomerates: linked groups, centres <= 75 nm apart, >= 5 Qt"
+             + (f"; agglomerates of >= {man['settings']['split_min_qt']} Qt split at their necks."
+                if man["settings"].get("split_min_qt") else ".")]
+    return write_figures(datasets(("HEK FIB-SEM", load_result(ref_dir))), ref_dir, "HEK FIB-SEM reference", notes)
+
+
+def reference_dir(version: str | None = None) -> Path:
+    """Folder of a reference version (default: the version of the default settings)."""
+    return REF_DIR / (version or HekSettings().version)
+
+
+def volumes(version: str | None = None, agglomerates: bool = True) -> dict:
+    """Volumes for the viewer and the video: raw (memory-mapped), cage labels and, if asked, agglomerate labels
+    (cages recoloured by their agglomerate in the reference; 0 = not agglomerated)."""
+    settings = HekSettings()
+    out = {"raw": tifffile.memmap(RAW_DIR / settings.raw_file),
+           "cages": tifffile.imread(SEG_DIR / "cage_labels.tif")}
+    if agglomerates:
+        cages = pd.read_csv(reference_dir(version) / "cages.csv")
+        lut = np.zeros(int(out["cages"].max()) + 1, np.uint16)
+        lut[cages["label"].to_numpy()] = cages["agglomerate"].to_numpy()
+        out["agglomerates"] = segmentation.apply_lut(lut, out["cages"])
+    return out

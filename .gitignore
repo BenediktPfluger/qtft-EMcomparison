@@ -19,6 +19,8 @@ data/*/raw/
 data/*/segmentation/
 data/*/media/
 data/neuron_sem/colab_selection/
+# references: derived from unpublished experimental data, not published for now (rebuilt by the notebooks)
+data/*/reference/
 
 # old pipelines, their data and results (local only, for the reproduction checks)
 legacy/
@@ -30,3 +32,6 @@ legacy/
 *.pkl
 *.npy
 *.npz
+
+# quick-look PNG pages of the reports (the PDF is kept)
+report_pages/

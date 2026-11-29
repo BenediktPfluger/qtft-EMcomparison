@@ -20,9 +20,9 @@ Status: under construction.
 | Folder | Content |
 |---|---|
 | `src/qtft_em/` | the Python package `qtft_em` |
-| `notebooks/` | one notebook per mode (references, viewer, video) and the comparison of runs |
+| `notebooks/` | one notebook per mode (references, viewer, video) and the comparison of runs; `01_hek_fibsem.ipynb` so far |
 | `data/<mode>/raw/` | experimental input data (not in git) |
-| `data/<mode>/reference/<version>/` | the reference of one data version: tables, figures, report |
+| `data/<mode>/reference/<version>/` | the reference of one data version: tables, figures, report (not in git) |
 | `docs/` | installation, datasets, processing and metrics, figures, repository structure |
 | `tests/` | tests (`pytest -q`; `-m "not slow"` without the experimental data) |
 

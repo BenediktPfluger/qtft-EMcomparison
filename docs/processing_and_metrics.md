@@ -13,10 +13,19 @@ Experiment and simulation go through the same functions. Positions are cage cent
 | isolated | a cage without any other cage within 75 nm |
 | small group | a cage in a linked group of 2–4 cages |
 
+| giant split | an agglomerate of ≥ 2800 Qt (`SPLIT_MIN_QT`) is cut at its thin necks (below); pieces with fewer than 5 Qt count as not agglomerated |
+
 The same rule in every mode and for experiment and simulation.
+
+**Giant split** (`split_giants`): large aggregates are often joined into one linked group by single bridges of
+cages. Every agglomerate of at least 2800 Qt is binned into an occupancy grid of 80 nm, dilated by one bin; the
+distance transform (Gaussian-smoothed, 2 bins) is flooded by a watershed from its peaks at least 300 nm apart (at
+most the 4 strongest). An agglomerate without two separated density lobes stays whole. Settings of the HEK
+pipeline (notebook 02). HEK: the 75 nm rule links one agglomerate of 7696 Qt; split: 2896 + 2312 + 1744 + 744.
 
 | Function | Does |
 |---|---|
+| `split_giants(points, agglomerate, min_qt, split_min_qt)` | agglomerate labels after the giant split, renumbered by size |
 | `linked_groups(points, link_nm, min_qt, box)` | one row per cage: `component`, `component_size`, `agglomerate` (0 = none), `agglomerated`, `isolated` |
 | `unwrap_groups(points, labels, box)` | puts every group together across periodic faces (minimum image along a spanning tree of its links); `spans` = axes along which a group wraps around the box (percolating, no defined shape) |
 | `touches_border(points, labels, lower, upper, margin_nm)` | groups with a centre within `margin_nm` of a face of a finite volume |
@@ -49,3 +58,26 @@ slope depends on the window.
 |---|---|
 | agglomerate | one imaged FIB-SEM volume: cluster bootstrap of d_n, d_m; OLS slope SE of D_f |
 | replica | a simulation run: whole replicas resampled (the agglomerates of one box are not independent); mean ± SD over replicas |
+
+## Segmentation (`qtft_em.segmentation`)
+
+HEK FIB-SEM: binary cage mask (4 nm voxels) → 3D connected components (6-neighbourhood) → objects with fewer than
+100 voxels removed (speckles; objects of exactly 100 stay) → touching cages split: blobs larger than 1.7 × the
+median object volume are cut by an erosion-core watershed in their bounding box (distance transform thresholded
+at 0.6 × the expected cage radius, one core per cage; fallback: peak_local_max seeds; else the blob stays) → cage
+table (centroid in voxels and nm, voxels, volume, equivalent diameter). Ported from the HEK pipeline (notebook 01);
+it reproduces its label volume voxel for voxel.
+
+Agglomerates touching the border of the imaged volume (their voxels reach a face) are flagged
+(`touches_border`); their size and shape are lower bounds.
+
+## FIB-SEM analysis (`qtft_em.modes.fibsem.analyse`)
+
+The phases of the HEK notebook 06 for one dataset: per-agglomerate table, nearest neighbours, gyration tensor of
+the centres and of the occupied voxels (segmentation, or 55 nm spheres rasterised on the same 4 nm grid for a
+simulation; every 3rd voxel), packing fraction, D_f, g(r), neighbours and volume within radius with their fits and
+errors. With the legacy cluster labels it reproduces the legacy key values and per-cluster tables of both the
+FIB-SEM data and the simulation exactly (`tests/test_fibsem_mode.py::test_reproduce_legacy_hek`).
+
+The radius grid of the within-radius curves is fixed (42–5000 nm, 45 points; the legacy grid depended on the
+datasets compared). The fit windows (datapoints 11–26 for d_n, 5–26 for d_m) are the legacy ones and still open.
