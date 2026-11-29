@@ -56,11 +56,17 @@ def save_panels(figures, ds, out_dir) -> list[Path]:
 
 
 def _fmt(v, fmt):
-    if v is None or (isinstance(v, float) and not np.isfinite(v)):
+    """A value of the cover table: '–' for missing, ranges joined with '–'; an integer format ('d') prints a whole
+    float as an integer and any other float with 'g' (never an error)."""
+    if v is None or (isinstance(v, (float, np.floating)) and not np.isfinite(v)):
         return "–"
     if isinstance(v, (list, tuple)):
         return "–".join(_fmt(x, fmt) for x in v)
-    return format(v, fmt) if isinstance(v, (int, float, np.floating, np.integer)) else str(v)
+    if not isinstance(v, (int, float, np.floating, np.integer)) or isinstance(v, bool):
+        return str(v)
+    if fmt.endswith("d"):
+        return format(int(v), fmt) if float(v).is_integer() else format(float(v), "g")
+    return format(v, fmt)
 
 
 def _emit(pdf, fig, png_dir, k):
