@@ -24,7 +24,7 @@ viewer = ["napari"]   # Qt binding: PySide6 (already in the lammps env through o
 test = ["pytest", "scikit-learn"]
 
 [tool.setuptools.packages.find]
-where = ["src"]
+include = ["qtft_em*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -152,12 +152,12 @@ tables of 03a.
 
 ## Which modes a run is compared with (`qtft_em.compare.modes_for`)
 
-| Run (params.json) | Modes |
-|---|---|
-| influx plateau `t_influx_s` ≤ 10 s (spontaneous neuronal network event: 1–5 s) | `neuron_fibsem`, `neuron_sem` |
-| … and the box is not periodic or smaller than 4.1 µm (the SEM field of view must fit) | `neuron_fibsem` only (reason recorded) |
-| longer influx (HEK293T optoCRAC illumination) | `hek_fibsem` |
+Every run is compared with every EM dataset, whatever cell and calcium protocol it models: a run models
+agglomeration, and seeing it against every experiment shows which one a parameter set resembles (the reports name the
+run's protocol). The only condition is technical: `neuron_sem` cuts virtual sections through a periodic box that must
+be larger than the SEM field of view (4.1 µm); in a smaller or walled box it is left out, with the reason in
+`comparison.json` (`left_out`).
 
-`compare(run, modes=[...])` overrides the choice (with a warning for a mode the protocol does not match). Default
+`compare(run, modes=[...])` restricts the comparison to some modes (a mode left out for a run gives a warning). Default
 references: HEK `mask-v2_link75nm-min5_split2800`, neuron FIB-SEM `r9-all_link75nm-min5_split2800`, SEM
 `Glutamate_R3_min1cluster_link75nm-min5_cells-min1_edge-excluded`; others with `references={mode: version}`.

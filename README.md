@@ -10,7 +10,7 @@ Compares coarse-grained LAMMPS simulations of Qt encapsulin and ferritin agglome
 | `neuron_sem` | 2D SEM of ultrathin sections of glutamate-stimulated neurons |
 
 The experimental data are processed once into versioned references; a simulation run is then processed in exactly
-the same way and compared with every reference it is meant for. The package reads the export files of a qtft run
+the same way and compared with every reference. The package reads the export files of a qtft run
 and never imports qtft.
 
 Status: under construction. Working: the HEK and neuronal FIB-SEM references (`notebooks/01_hek_fibsem.ipynb`,
@@ -23,7 +23,7 @@ for all modes of a run with a summary (`04_compare_runs.ipynb`).
 
 | Folder | Content |
 |---|---|
-| `src/qtft_em/` | the Python package `qtft_em` |
+| `qtft_em/` | the Python package `qtft_em` |
 | `notebooks/` | one notebook per mode (references, viewer, video) and the comparison of runs; `01`, `02`, `03a` (Colab), `03b` so far |
 | `data/<mode>/raw/` | experimental input data (not in git) |
 | `data/<mode>/reference/<version>/` | the reference of one data version: tables, figures, report (not in git) |
@@ -34,7 +34,7 @@ for all modes of a run with a summary (`04_compare_runs.ipynb`).
 
 ```python
 from qtft_em import compare, compare_runs
-compare(run_dir)                              # one run: <run>/em_comparison/ (modes from the run's protocol)
+compare(run_dir)                              # one run: <run>/em_comparison/ (all EM datasets)
 compare_runs([run_a, run_b], out_dir)         # several runs in the same plots
 ```
 

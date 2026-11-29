@@ -2,7 +2,7 @@
 
 ```
 qtft-EMcomparison/
-├── src/qtft_em/
+├── qtft_em/
 │   ├── agglomerates.py        linked groups (75 nm, ≥ 5 Qt), giant split, periodic links, unwrapping, border flags
 │   ├── segmentation.py        mask → cages (HEK split of touching cages), cage table, voxels per agglomerate
 │   ├── simulation.py          read the qtft EM export of a run (SimRun)
@@ -111,4 +111,4 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 | `<mode>/` | the comparison of that mode (`hek_fibsem/`, `neuron_fibsem/`, `neuron_sem/`; files as above) |
 | `summary.csv` | key numbers of every mode: one row per mode and measure, the experiment and every run |
 | `summary.pdf`, `summary_pages/` | cover with these numbers, then per mode: share of Qt in agglomerates, nearest neighbours, R_g against agglomerate size (linear axes) |
-| `comparison.json` | modes requested and used per run with the reason, references used, runs, date, commit |
+| `comparison.json` | modes requested and used per run, modes left out with the reason (`left_out`), references used, runs, date, commit |

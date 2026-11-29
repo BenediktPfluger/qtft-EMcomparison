@@ -1,17 +1,17 @@
-"""Compare simulation runs with every EM dataset they are meant for, in one call.
+"""Compare simulation runs with all EM datasets, in one call.
 
     compare(run_dir)                                   → <run>/em_comparison/
     compare_runs([run_a, run_b], out_dir)              → out_dir/   (several runs in the same plots)
 
+Every run is compared with every EM dataset (mode): hek_fibsem, neuron_fibsem, neuron_sem. The run models
+agglomeration, not one cell, so seeing it against every experiment shows which one a parameter set resembles; the
+reports name the run's protocol. The only condition is technical: neuron_sem cuts virtual sections through a periodic
+box that must be larger than the SEM field of view (4.1 µm); otherwise that mode is left out, with the reason.
+`modes=[...]` restricts the comparison to some modes.
+
 Per mode the comparison of that mode (hek_fibsem / neuron_fibsem: compare_runs of fibsem_mode; neuron_sem:
 neuron_sem.compare_runs) is written to <out>/<mode>/; across the modes <out>/summary.csv, summary.pdf and
 comparison.json.
-
-Modes from the run (`modes="auto"`): the calcium protocol in params.json decides which cell the run models. A short
-influx plateau (t_influx_s <= NEURON_MAX_INFLUX_S) is a spontaneous network event of a neuron → neuron_fibsem and
-neuron_sem; a longer one (optogenetic CRAC activation of HEK293T) → hek_fibsem. neuron_sem needs a periodic box larger
-than the SEM field of view, otherwise it is left out (with the reason). An explicit list (`modes=[...]`) is used as
-given, with a warning for a mode the protocol does not match.
 """
 
 from __future__ import annotations
@@ -28,7 +28,6 @@ from .datasets import Dataset
 from .modes import hek_fibsem, neuron_fibsem, neuron_sem
 
 MODES = ("hek_fibsem", "neuron_fibsem", "neuron_sem")
-NEURON_MAX_INFLUX_S = 10.0          # influx plateau of a neuronal network event: 1-5 s; HEK optoCRAC: tens of s
 SEM_FRAME_NM = 4100.0               # the SEM field of view (4088 nm) must fit into the box
 OUT_SUBDIR = "em_comparison"
 
@@ -39,22 +38,16 @@ def _params(run_dir) -> dict:
 
 
 def modes_for(run_dir) -> tuple[list[str], dict]:
-    """The modes a run is meant for, from its calcium protocol and box; returns (modes, reasons per mode)."""
+    """The modes a run can be compared with: all, neuron_sem only in a periodic box larger than the SEM field of
+    view. Returns (modes, reasons for the modes left out)."""
     p = _params(run_dir)
-    influx = float(p.get("t_influx_s") or 0.0)
     box = np.broadcast_to(np.asarray(p.get("box_length"), float), (3,))
     periodic = p.get("boundary", "periodic") == "periodic"
-    reasons = {}
-    if influx <= NEURON_MAX_INFLUX_S:
-        reasons["neuron_fibsem"] = f"neuronal network event (influx plateau {influx:g} s <= {NEURON_MAX_INFLUX_S:g} s)"
-        if periodic and box.min() >= SEM_FRAME_NM:
-            reasons["neuron_sem"] = reasons["neuron_fibsem"]
-        else:
-            reasons["neuron_sem: left out"] = (f"virtual sections need a periodic box >= {SEM_FRAME_NM:g} nm "
-                                               f"(box {box.min():g} nm, {p.get('boundary')})")
-    else:
-        reasons["hek_fibsem"] = f"HEK293T optoCRAC protocol (influx {influx:g} s > {NEURON_MAX_INFLUX_S:g} s)"
-    return [m for m in MODES if m in reasons], reasons
+    if periodic and box.min() >= SEM_FRAME_NM:
+        return list(MODES), {}
+    return [m for m in MODES if m != "neuron_sem"], {
+        "neuron_sem": f"virtual sections need a periodic box >= {SEM_FRAME_NM:g} nm (box {box.min():g} nm, "
+                      f"{p.get('boundary')})"}
 
 
 def _run_mode(mode, run_dirs, out, labels, version):
@@ -65,28 +58,31 @@ def _run_mode(mode, run_dirs, out, labels, version):
     return neuron_sem.compare_runs(run_dirs, out, labels, version, return_datasets=True)
 
 
-def compare_runs(run_dirs, out_dir, modes="auto", references: dict | None = None, labels=None) -> Path:
-    """Compare one or several runs with their EM references; returns out_dir.
+def compare_runs(run_dirs, out_dir, modes="all", references: dict | None = None, labels=None) -> Path:
+    """Compare one or several runs with the EM references; returns out_dir.
 
-    modes: "auto" (from every run, a mode gets the runs meant for it) or a list of modes (all runs).
+    modes: "all" or a list of modes. A mode a run cannot be compared with (neuron_sem in a box too small or not
+    periodic) is left out for that run, with a warning if it was asked for explicitly.
     references: {mode: reference version} (default: the default version of every mode)."""
     run_dirs = [Path(r).expanduser() for r in run_dirs]
     references = references or {}
+    wanted = list(MODES) if modes == "all" else list(modes)
+    for m in wanted:
+        if m not in MODES:
+            raise ValueError(f"unknown mode {m!r}; modes: {MODES}")
     out = Path(out_dir)
-    plan, reasons = {}, {}
+    plan, left_out = {}, {}
     for rd in run_dirs:
-        auto, why = modes_for(rd)
-        reasons[rd.name] = why
-        use = auto if modes == "auto" else list(modes)
-        for m in use:
-            if m not in MODES:
-                raise ValueError(f"unknown mode {m!r}; modes: {MODES}")
-            if modes != "auto" and m not in auto:
-                warnings.warn(f"{rd.name}: mode {m} does not match its protocol ({'; '.join(why.values())})",
-                              stacklevel=2)
-            plan.setdefault(m, []).append(rd)
+        possible, why = modes_for(rd)
+        for m in wanted:
+            if m in possible:
+                plan.setdefault(m, []).append(rd)
+            else:
+                left_out.setdefault(rd.name, {})[m] = why[m]
+                if modes != "all":
+                    warnings.warn(f"{rd.name}: {m} left out: {why[m]}", stacklevel=2)
     if not plan:
-        raise ValueError("no mode for these runs")
+        raise ValueError(f"no mode for these runs: {left_out}")
     results = {}
     for m in MODES:
         if m in plan:
@@ -94,16 +90,16 @@ def compare_runs(run_dirs, out_dir, modes="auto", references: dict | None = None
             results[m] = _run_mode(m, plan[m], out / m, lab, references.get(m))
     _summary(results, out)
     record = provenance.manifest(
-        inputs=[], settings={"modes": modes, "references": references, "neuron_max_influx_s": NEURON_MAX_INFLUX_S},
-        runs=[str(r) for r in run_dirs], modes_used={m: [r.name for r in plan[m]] for m in plan}, reasons=reasons,
+        inputs=[], settings={"modes": modes, "references": references}, runs=[str(r) for r in run_dirs],
+        modes_used={m: [r.name for r in plan[m]] for m in plan}, left_out=left_out,
         references_used={m: provenance.read_manifest(p / "comparison.json")["reference_version"]
                          for m, (p, _) in results.items()})
     provenance.write_manifest(out / "comparison.json", record)
     return out
 
 
-def compare(run_dir, modes="auto", references: dict | None = None, out_dir=None) -> Path:
-    """Compare one run with its EM references; writes to <run>/em_comparison/ unless out_dir is given."""
+def compare(run_dir, modes="all", references: dict | None = None, out_dir=None) -> Path:
+    """Compare one run with the EM references; writes to <run>/em_comparison/ unless out_dir is given."""
     run_dir = Path(run_dir).expanduser()
     return compare_runs([run_dir], out_dir or run_dir / OUT_SUBDIR, modes, references)
 
