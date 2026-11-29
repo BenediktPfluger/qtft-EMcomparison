@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qtft-em"
+version = "0.1.0"
+description = "Comparison of qtft LAMMPS simulations of Qt encapsulin agglomeration with FIB-SEM and SEM data"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Benedikt Pfluger" }]
+dependencies = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "matplotlib",
+    "scikit-image",
+    "tifffile",
+    "pypdf",
+]
+
+[project.optional-dependencies]
+viewer = ["napari"]   # Qt binding: PySide6 (already in the lammps env through ovito)
+test = ["pytest", "scikit-learn"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: needs the experimental data or long computations; skip with -m \"not slow\""]

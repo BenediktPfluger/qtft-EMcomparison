@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# editor settings
+.vscode/
+.DS_Store
+*:Zone.Identifier
+
+# experimental data: never in git (large, rebuilt by the notebooks)
+data/*/raw/
+data/*/segmentation/
+data/*/media/
+data/neuron_sem/colab_selection/
+
+# old pipelines, their data and results (local only, for the reproduction checks)
+legacy/
+
+# large binary files anywhere (safety net; reference tables are CSV / JSON)
+*.tif
+*.tiff
+*.mp4
+*.pkl
+*.npy
+*.npz
