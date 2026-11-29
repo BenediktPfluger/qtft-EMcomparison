@@ -16,10 +16,11 @@ from qtft_em import compare_runs, modes_for  # noqa: E402
 from qtft_em.modes import hek_fibsem, neuron_fibsem, neuron_sem  # noqa: E402
 
 
-def write_params(run_dir, t_influx_s, box=5000.0, boundary="periodic"):
+def write_params(run_dir, t_influx_s, box=5000.0, boundary="periodic", git=None):
     run_dir.mkdir(parents=True, exist_ok=True)
+    git = git or {"commit": "abcdef0123456789", "dirty": False}
     (run_dir / "params.json").write_text(json.dumps({"params": {"t_influx_s": t_influx_s, "box_length": box,
-                                                                "boundary": boundary}}))
+                                                                "boundary": boundary}, "git": git}))
     return run_dir
 
 
@@ -54,7 +55,10 @@ def test_compare_runs_all_modes(tmp_path):
     out = compare_runs([run], tmp_path / "cmp")
     rec = json.loads((out / "comparison.json").read_text())
     assert rec["modes_used"] == {m: [run.name] for m in ("hek_fibsem", "neuron_fibsem", "neuron_sem")}
-    assert rec["left_out"] == {}
+    assert rec["left_out"] == {} and rec["qtft_commits"] == {run.name: "abcdef0"}
+    assert rec["settings"]["variant"] == "volume" and rec["settings"]["seed"] == 0
+    for m in rec["modes_used"]:
+        assert json.loads((out / m / "comparison.json").read_text())["runs"][0]["qtft_commit"] == "abcdef0"
     assert (out / "summary.pdf").exists() and (out / "neuron_sem" / "comparison_table.csv").exists()
     s = pd.read_csv(out / "summary.csv")
     assert set(s["mode"]) == {"hek_fibsem", "neuron_fibsem", "neuron_sem"} and "Qt15_Ft60_L5000" in s.columns
@@ -66,6 +70,42 @@ def test_compare_runs_all_modes(tmp_path):
         with pytest.raises(ValueError):
             compare_runs([small], tmp_path / "cmp3", modes=["neuron_sem"])        # nothing left to compare
     assert any("left out" in str(x.message) for x in w)
+
+
+def test_qtft_commit(tmp_path):
+    from qtft_em.runs import qtft_commit
+    assert qtft_commit(write_params(tmp_path / "a", 2.0)) == "abcdef0"
+    assert qtft_commit(write_params(tmp_path / "b", 2.0, git={"commit": "1234567890", "dirty": True})) == "1234567+dirty"
+    assert qtft_commit(write_params(tmp_path / "c", 2.0, git={"commit": None, "dirty": False})) == "unknown"
+    assert qtft_commit(tmp_path / "missing") == "unknown"
+
+
+def test_variant_and_seed_reach_every_mode(tmp_path, monkeypatch):
+    """compare_runs passes variant and seed to both FIB-SEM modes and the seed to the SEM sections; an unknown
+    variant fails before anything runs."""
+    cmp = sys.modules["qtft_em.compare"]                 # the module (qtft_em.compare is also the function)
+    calls = {}
+
+    def stand_in(mode):
+        def run(run_dirs, out, **kw):
+            calls[mode] = kw
+            Path(out).mkdir(parents=True, exist_ok=True)
+            (Path(out) / "comparison.json").write_text(json.dumps({"reference_version": "v"}))
+            return Path(out), []
+        return run
+    monkeypatch.setattr(hek_fibsem.HEK, "compare_runs", stand_in("hek_fibsem"))
+    monkeypatch.setattr(neuron_fibsem.NEURON, "compare_runs", stand_in("neuron_fibsem"))
+    monkeypatch.setattr(neuron_sem, "compare_runs", stand_in("neuron_sem"))
+    monkeypatch.setattr(cmp, "_summary", lambda *a, **k: None)
+    run = write_params(tmp_path / "Qt15_Ft60_L5000_kon1", 2.0)
+    out = compare_runs([run], tmp_path / "cmp", variant="box", seed=3)
+    for m in ("hek_fibsem", "neuron_fibsem"):
+        assert calls[m]["variant"] == "box" and calls[m]["seed"] == 3
+    assert calls["neuron_sem"]["section_settings"].seed == 3 and "variant" not in calls["neuron_sem"]
+    rec = json.loads((out / "comparison.json").read_text())
+    assert rec["settings"]["variant"] == "box" and rec["settings"]["seed"] == 3
+    with pytest.raises(ValueError):
+        compare_runs([run], tmp_path / "cmp2", variant="window")
 
 
 def test_labels_and_colors():

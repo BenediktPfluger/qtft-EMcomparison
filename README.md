@@ -36,6 +36,7 @@ for all modes of a run with a summary (`04_compare_runs.ipynb`).
 from qtft_em import compare, compare_runs
 compare(run_dir)                              # one run: <run>/em_comparison/ (all EM datasets)
 compare_runs([run_a, run_b], out_dir)         # several runs in the same plots
+compare(run_dir, seed=1)                      # the virtual sample cut elsewhere (variant="box": whole box in FIB-SEM)
 ```
 
 The run needs its EM export (`qtft.em_export_run(run_dir)` in qtft-lammps); the references are built once with the

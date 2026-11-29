@@ -7,6 +7,7 @@ mode, so a run keeps its label and colour in every report, also when a mode leav
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from . import provenance
@@ -38,11 +39,23 @@ def labels_and_colors(run_dirs, labels=None, colors=None) -> tuple[list[str], li
     return labels, colors
 
 
+def qtft_commit(run_dir) -> str:
+    """Short commit of the qtft code that built the run (from <run>/params.json), with '+dirty' if it had
+    uncommitted changes; 'unknown' without params.json or its git entry."""
+    try:
+        git = json.loads((Path(run_dir).expanduser() / "params.json").read_text())["git"]
+        commit = git["commit"][:7] if git.get("commit") else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return "unknown"
+    return commit + ("+dirty" if git.get("dirty") else "") if commit else "unknown"
+
+
 def run_record(run_dir, sim, label: str, **extra) -> dict:
-    """What comparison.json records of a run: name, folder, frame, replicas, legend label, export (path, md5)."""
+    """What comparison.json records of a run: name, folder, qtft commit, frame, replicas, legend label, export
+    (path, md5)."""
     return {"run_name": sim.name, "run_dir": str(Path(run_dir).expanduser()), "label": label,
-            "step": sim.meta["step"], "time_s": sim.meta["time_s"], "n_replicas": len(sim.replicas), **extra,
-            "export": provenance.file_record(export_dir(run_dir) / CSV_NAME)}
+            "qtft_commit": qtft_commit(run_dir), "step": sim.meta["step"], "time_s": sim.meta["time_s"],
+            "n_replicas": len(sim.replicas), **extra, "export": provenance.file_record(export_dir(run_dir) / CSV_NAME)}
 
 
 def write_comparison(out: Path, mode: str, ref_manifest: dict, settings: dict, runs: list[dict], **extra) -> Path:

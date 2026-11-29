@@ -7,7 +7,9 @@ Every run is compared with every EM dataset (mode): hek_fibsem, neuron_fibsem, n
 agglomeration, not one cell, so seeing it against every experiment shows which one a parameter set resembles; the
 reports name the run's protocol. The only condition is technical: neuron_sem cuts virtual sections through a periodic
 box that must be larger than the SEM field of view (4.1 µm); otherwise that mode is left out, with the reason.
-`modes=[...]` restricts the comparison to some modes.
+`modes=[...]` restricts the comparison to some modes. `variant` ("volume": FIB-SEM windows of the experiment's size,
+"box": the whole box) and `seed` (where the virtual sample is cut: FIB-SEM windows and SEM fields of view) are
+passed to every mode.
 
 Per mode the comparison of that mode (hek_fibsem / neuron_fibsem: compare_runs of fibsem_mode; neuron_sem:
 neuron_sem.compare_runs) is written to <out>/<mode>/; across the modes <out>/summary.csv, summary.pdf and
@@ -25,6 +27,7 @@ import pandas as pd
 
 from . import provenance
 from . import runs as rr
+from . import sectioning as sc
 from .datasets import Dataset
 from .modes import hek_fibsem, neuron_fibsem, neuron_sem
 
@@ -51,21 +54,29 @@ def modes_for(run_dir) -> tuple[list[str], dict]:
                       f"{p.get('boundary')})"}
 
 
-def _run_mode(mode, run_dirs, out, labels, colors, version):
+VARIANTS = ("volume", "box")
+
+
+def _run_mode(mode, run_dirs, out, labels, colors, version, variant="volume", seed=0):
     kw = dict(labels=labels, version=version, return_datasets=True, colors=colors)
     if mode == "hek_fibsem":
-        return hek_fibsem.HEK.compare_runs(run_dirs, out, **kw)
+        return hek_fibsem.HEK.compare_runs(run_dirs, out, variant=variant, seed=seed, **kw)
     if mode == "neuron_fibsem":
-        return neuron_fibsem.NEURON.compare_runs(run_dirs, out, **kw)
-    return neuron_sem.compare_runs(run_dirs, out, **kw)
+        return neuron_fibsem.NEURON.compare_runs(run_dirs, out, variant=variant, seed=seed, **kw)
+    return neuron_sem.compare_runs(run_dirs, out, section_settings=sc.SectionSettings(seed=seed), **kw)
 
 
-def compare_runs(run_dirs, out_dir, modes="all", references: dict | None = None, labels=None) -> Path:
+def compare_runs(run_dirs, out_dir, modes="all", references: dict | None = None, labels=None,
+                 variant: str = "volume", seed: int = 0) -> Path:
     """Compare one or several runs with the EM references; returns out_dir.
 
     modes: "all" or a list of modes. A mode a run cannot be compared with (neuron_sem in a box too small or not
     periodic) is left out for that run, with a warning if it was asked for explicitly.
-    references: {mode: reference version} (default: the default version of every mode)."""
+    references: {mode: reference version} (default: the default version of every mode).
+    variant: FIB-SEM windows of the experiment's size ("volume") or the whole box ("box"); no effect on neuron_sem.
+    seed: where the virtual sample is cut (FIB-SEM windows, SEM fields of view)."""
+    if variant not in VARIANTS:
+        raise ValueError(f"unknown variant {variant!r}; variants: {VARIANTS}")
     run_dirs = [Path(r).expanduser() for r in run_dirs]
     references = references or {}
     wanted = list(MODES) if modes == "all" else list(modes)
@@ -91,10 +102,11 @@ def compare_runs(run_dirs, out_dir, modes="all", references: dict | None = None,
         if m in plan:
             idx = [run_dirs.index(r) for r in plan[m]]
             results[m] = _run_mode(m, plan[m], out / m, [labels[i] for i in idx], [colors[i] for i in idx],
-                                   references.get(m))
+                                   references.get(m), variant, seed)
     _summary(results, out, labels, colors)
     record = provenance.manifest(
-        inputs=[], settings={"modes": modes, "references": references}, runs=[str(r) for r in run_dirs],
+        inputs=[], settings={"modes": modes, "references": references, "variant": variant, "seed": seed},
+        runs=[str(r) for r in run_dirs], qtft_commits={r.name: rr.qtft_commit(r) for r in run_dirs},
         modes_used={m: [r.name for r in plan[m]] for m in plan}, left_out=left_out,
         references_used={m: provenance.read_manifest(p / "comparison.json")["reference_version"]
                          for m, (p, _) in results.items()})
@@ -102,10 +114,11 @@ def compare_runs(run_dirs, out_dir, modes="all", references: dict | None = None,
     return out
 
 
-def compare(run_dir, modes="all", references: dict | None = None, out_dir=None) -> Path:
+def compare(run_dir, modes="all", references: dict | None = None, out_dir=None, variant: str = "volume",
+            seed: int = 0) -> Path:
     """Compare one run with the EM references; writes to <run>/em_comparison/ unless out_dir is given."""
     run_dir = Path(run_dir).expanduser()
-    return compare_runs([run_dir], out_dir or run_dir / OUT_SUBDIR, modes, references)
+    return compare_runs([run_dir], out_dir or run_dir / OUT_SUBDIR, modes, references, variant=variant, seed=seed)
 
 
 # ------------------------------------------------------------------------------------------------ summary

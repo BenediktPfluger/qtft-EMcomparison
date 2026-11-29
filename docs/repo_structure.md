@@ -74,7 +74,7 @@ The references (`reference/`) are not in git for now: they contain data derived 
 
 | Path in `out_dir` | Content |
 |---|---|
-| `comparison.json` | reference version, its inputs (md5) and commit; every run (name, folder, frame step and time, replicas, export md5, legend label); settings; variant and seed; date and qtft_em commit |
+| `comparison.json` | reference version, its inputs (md5) and commit; every run (name, folder, qtft commit, frame step and time, replicas, export md5, legend label); settings; variant and seed; date and qtft_em commit |
 | `runs/<run name>/` | the processed run, the same files as a reference (`agglomerates.csv`, `size_distribution.csv`, `fractal_dimensions.csv`, `key_values.json` with a `simulation` entry: variant, frame, box, window size and position per replica, densities; `curves/`) |
 | `figures/<name>/` | every figure with the experiment and all runs (45 × 40 mm panels); `figures/legend/` the run legend (several runs) |
 | `report.pdf` | cover with the key values of the experiment and every run, all figures with captions |
@@ -104,7 +104,7 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 
 | Path in `out_dir` | Content |
 |---|---|
-| `comparison.json` | reference version, inputs and commit; every run with its sections (pixel size, merge distance, shape diameter, number of virtual FOVs, passing the filter), export md5 and label; settings; date and commit |
+| `comparison.json` | reference version, inputs and commit; every run with its qtft commit and sections (pixel size, merge distance, shape diameter, number of virtual FOVs, passing the filter), export md5 and label; settings; date and commit |
 | `comparison_table.csv` | the comparison table of every run (column `run`): SEM median and 95 % interval (FOVs and cells), simulation median and interval, difference, KS D, Wasserstein |
 | `runs/<run name>/` | `fov_metrics.csv` (every virtual FOV), `detections.csv`, `qt_in_fovs.csv` (every Qt with its true 3D cluster), `cluster_metrics.csv`, `comparison_table.csv` |
 | `figures/<name>/`, `report.pdf`, `report_pages/` | the SEM figure set with the reference and all runs; run legend in `figures/legend/` |
@@ -116,4 +116,4 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 | `<mode>/` | the comparison of that mode (`hek_fibsem/`, `neuron_fibsem/`, `neuron_sem/`; files as above) |
 | `summary.csv` | key numbers of every mode: one row per mode and measure, the experiment and every run |
 | `summary.pdf`, `summary_pages/` | cover with these numbers, then per mode: share of Qt in agglomerates, nearest neighbours, R_g against agglomerate size (linear axes) |
-| `comparison.json` | modes requested and used per run, modes left out with the reason (`left_out`), references used, runs, date, commit |
+| `comparison.json` | modes requested and used per run, modes left out with the reason (`left_out`), references used, variant and seed, runs and their qtft commits (`qtft_commits`), date, commit |

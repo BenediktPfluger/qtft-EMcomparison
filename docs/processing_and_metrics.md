@@ -163,3 +163,5 @@ be larger than the SEM field of view (4.1 µm); in a smaller or walled box it is
 `compare(run, modes=[...])` restricts the comparison to some modes (a mode left out for a run gives a warning). Default
 references: HEK `mask-v2_link75nm-min5_split2800`, neuron FIB-SEM `r9-all_link75nm-min5_split2800`, SEM
 `Glutamate_R3_min1cluster_link75nm-min5_cells-min1_edge-excluded`; others with `references={mode: version}`.
+`variant` (`"volume"`, default, or `"box"`, see above; FIB-SEM only) and `seed` (default 0: where the virtual sample is
+cut, i.e. the FIB-SEM windows and the SEM fields of view) go to every mode; the bootstrap seeds stay fixed.
