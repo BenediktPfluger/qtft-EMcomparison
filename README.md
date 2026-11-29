@@ -16,7 +16,8 @@ and never imports qtft.
 Status: under construction. Working: the HEK and neuronal FIB-SEM references (`notebooks/01_hek_fibsem.ipynb`,
 `02_neuron_fibsem.ipynb`) and the comparison of qtft runs with them (`hek_fibsem.compare_runs`,
 `neuron_fibsem.compare_runs`); the neuronal SEM reference (`03b_neuron_sem_reference.ipynb`, from the selection of the
-Colab notebook `03a`) and the comparison of runs with it in virtual sections (`neuron_sem.compare_runs`).
+Colab notebook `03a`) and the comparison of runs with it in virtual sections (`neuron_sem.compare_runs`); `compare` / `compare_runs`
+for all modes of a run with a summary (`04_compare_runs.ipynb`).
 
 ## Layout
 
@@ -28,6 +29,17 @@ Colab notebook `03a`) and the comparison of runs with it in virtual sections (`n
 | `data/<mode>/reference/<version>/` | the reference of one data version: tables, figures, report (not in git) |
 | `docs/` | installation, datasets, processing and metrics, figures, repository structure |
 | `tests/` | tests (`pytest -q`; `-m "not slow"` without the experimental data) |
+
+## Use
+
+```python
+from qtft_em import compare, compare_runs
+compare(run_dir)                              # one run: <run>/em_comparison/ (modes from the run's protocol)
+compare_runs([run_a, run_b], out_dir)         # several runs in the same plots
+```
+
+The run needs its EM export (`qtft.em_export_run(run_dir)` in qtft-lammps); the references are built once with the
+notebooks `01`, `02`, `03b`.
 
 ## Install
 

@@ -149,3 +149,15 @@ Reproduction of the old Qt15 comparison (`tests/test_sectioning.py::test_reprodu
 (213 sections, 2596 detections, 215 agglomerates) and per-FOV metrics, and the 04a comparison table (15 measures × 15
 numbers) are identical. Not ported: the example page C01 of 04a (it needs a raw SEM image from Drive) and the 2D-vs-3D
 tables of 03a.
+
+## Which modes a run is compared with (`qtft_em.compare.modes_for`)
+
+| Run (params.json) | Modes |
+|---|---|
+| influx plateau `t_influx_s` ≤ 10 s (spontaneous neuronal network event: 1–5 s) | `neuron_fibsem`, `neuron_sem` |
+| … and the box is not periodic or smaller than 4.1 µm (the SEM field of view must fit) | `neuron_fibsem` only (reason recorded) |
+| longer influx (HEK293T optoCRAC illumination) | `hek_fibsem` |
+
+`compare(run, modes=[...])` overrides the choice (with a warning for a mode the protocol does not match). Default
+references: HEK `mask-v2_link75nm-min5_split2800`, neuron FIB-SEM `r9-all_link75nm-min5_split2800`, SEM
+`Glutamate_R3_min1cluster_link75nm-min5_cells-min1_edge-excluded`; others with `references={mode: version}`.

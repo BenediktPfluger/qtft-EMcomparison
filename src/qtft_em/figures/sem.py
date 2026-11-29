@@ -72,7 +72,8 @@ def _strip(ax, ds, col, ylabel):
             if d.res.get("C") is not None and col in d.res["C"]:
                 groups.append(("SEM\ncells", d.res["C"][col], d.res["C"].cell_id, d.color, 0.9))
         else:
-            groups.append((d.label.replace("_", "_​"), d.res["F"][col], d.res["F"].unit, d.color, 0.35))
+            groups.append((d.label.replace("_", "\n") if len(d.label) > 10 else d.label, d.res["F"][col],
+                           d.res["F"].unit, d.color, 0.35))
     for i, (lab, v, u, colour, alpha) in enumerate(groups):
         v = np.asarray(v, float)
         ok = np.isfinite(v)

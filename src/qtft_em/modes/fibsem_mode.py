@@ -203,14 +203,14 @@ class FibsemMode:
 
     # ---------------------------------------------------------------- comparison with simulations
     def compare_runs(self, run_dirs, out_dir, labels=None, version: str | None = None, variant: str = "volume",
-                     seed: int = 0, title: str | None = None) -> Path:
+                     seed: int = 0, title: str | None = None, return_datasets: bool = False):
         """Compare one or several simulation runs with the reference; returns out_dir.
 
         Every run is read from its EM export (qtft.em_export_run), processed like the experiment with the
         reference's settings (process_run: virtual FIB-SEM volume of the experiment's size by default) and written
         to out_dir/runs/<run name>/; the figures of the experiment and all runs go to out_dir/figures/ and
         report.pdf; comparison.json records the reference version, the runs and their exports (md5), the settings
-        and the commit."""
+        and the commit. return_datasets: return (out_dir, datasets) for the summary across modes."""
         ref = self.reference_dir(version)
         settings = self.settings_of(version)
         man = provenance.read_manifest(ref / "manifest.json")
@@ -243,4 +243,4 @@ class FibsemMode:
                  "excluded."]
         ds = datasets((self.label, exp), list(zip(labels, sims)))
         write_figures(ds, out, title or f"{self.label} vs simulation", notes)
-        return out
+        return (out, ds) if return_datasets else out

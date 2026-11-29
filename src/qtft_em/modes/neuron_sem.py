@@ -600,13 +600,14 @@ def key_values_of(table: pd.DataFrame, side: str) -> dict:
 
 
 def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, section_settings=None,
-                 title: str | None = None) -> Path:
+                 title: str | None = None, return_datasets: bool = False):
     """Compare one or several simulation runs with the SEM reference; returns out_dir.
 
     Every run is cut into virtual sections and analysed like the SEM (process_run); its tables go to
     out_dir/runs/<run name>/, one comparison table per run to out_dir/comparison_table.csv, the SEM figure set with
     the reference and all runs to out_dir/figures/ and report.pdf; comparison.json records the reference version and
-    its inputs, the runs and their exports (md5), the settings and the commit."""
+    its inputs, the runs and their exports (md5), the settings and the commit. return_datasets: return
+    (out_dir, datasets) for the summary across modes."""
     from ..datasets import datasets
     from ..figures.sem import FIGURES, key_rows
     from ..report import make_report, save_panels
@@ -657,7 +658,7 @@ def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, sec
     save_panels(FIGURES, ds, out / "figures")
     make_report(out / "report.pdf", title or "neuronal SEM vs simulation", notes, FIGURES, ds, key_rows(exp),
                 png_dir=out / "report_pages")
-    return out
+    return (out, ds) if return_datasets else out
 
 
 def dataset_key_values(d: dict) -> dict:

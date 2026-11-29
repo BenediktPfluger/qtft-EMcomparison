@@ -15,6 +15,7 @@ qtft-EMcomparison/
 │   ├── datasets.py            Dataset (label, result, experiment / simulation, colour)
 │   ├── style.py               Nature figure style, panels, saving
 │   ├── report.py              panels to files, report.pdf
+│   ├── compare.py             compare(run) / compare_runs(runs): all modes of a run, summary across modes
 │   ├── viewer.py              napari 2D viewer, raw / segmentation toggle (extra [viewer])
 │   ├── video.py               mp4: raw on top, segmentation below, through z
 │   ├── figures/fibsem.py      the FIB-SEM figure set and the key values of the report cover
@@ -31,7 +32,8 @@ qtft-EMcomparison/
 │   ├── 01_hek_fibsem.ipynb    HEK reference, figures and report, napari viewer, video
 │   ├── 02_neuron_fibsem.ipynb neuron references (all, P ≥ 0.5, P ≥ 0.8), handover check, napari viewer, video
 │   ├── 03a_neuron_sem_select_fovs_COLAB.ipynb  former 01a, unchanged, runs on Colab only (FOV selection, overview PDFs)
-│   └── 03b_neuron_sem_reference.ipynb          SEM reference from the selection (former 02a)
+│   ├── 03b_neuron_sem_reference.ipynb          SEM reference from the selection (former 02a)
+│   └── 04_compare_runs.ipynb  compare runs with all their EM references
 ├── data/                      experimental data and references (see below)
 ├── legacy/                    old pipelines with their data and results (local only)
 ├── docs/                      install, datasets, processing and metrics, figures, this file
@@ -101,3 +103,12 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 | `comparison_table.csv` | the comparison table of every run (column `run`): SEM median and 95 % interval (FOVs and cells), simulation median and interval, difference, KS D, Wasserstein |
 | `runs/<run name>/` | `fov_metrics.csv` (every virtual FOV), `detections.csv`, `qt_in_fovs.csv` (every Qt with its true 3D cluster), `cluster_metrics.csv`, `comparison_table.csv` |
 | `figures/<name>/`, `report.pdf`, `report_pages/` | the SEM figure set with the reference and all runs; run legend in `figures/legend/` |
+
+## Comparison across modes (`compare(run_dir)` → `<run>/em_comparison/`; `compare_runs(run_dirs, out_dir)`)
+
+| Path | Content |
+|---|---|
+| `<mode>/` | the comparison of that mode (`hek_fibsem/`, `neuron_fibsem/`, `neuron_sem/`; files as above) |
+| `summary.csv` | key numbers of every mode: one row per mode and measure, the experiment and every run |
+| `summary.pdf`, `summary_pages/` | cover with these numbers, then per mode: share of Qt in agglomerates, nearest neighbours, R_g against agglomerate size (linear axes) |
+| `comparison.json` | modes requested and used per run with the reason, references used, runs, date, commit |

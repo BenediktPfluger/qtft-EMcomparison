@@ -10,4 +10,6 @@ __version__ = "0.1.0"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
 
-__all__ = ["__version__", "REPO_ROOT", "DATA_DIR"]
+from .compare import compare, compare_runs, modes_for  # noqa: E402
+
+__all__ = ["__version__", "REPO_ROOT", "DATA_DIR", "compare", "compare_runs", "modes_for"]
