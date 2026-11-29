@@ -1,0 +1,322 @@
+"""The SEM figure set (mode neuron_sem): the SEM reference and 0…n simulation runs (virtual sections) in one plot.
+
+Ported from notebook 04a (figures C02–C10); every panel is drawn on its own, so it can show any number of runs. A
+dataset is a dict of modes.neuron_sem (load_reference_dataset / process_run): FOVs with their resampling unit (SEM:
+cell; simulation: block of sections), agglomerates, Qt or detections, per-FOV arrays. FIGURES lists the panels in
+report order: (name, title, caption, function). A new figure = one function + one line in FIGURES.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ..style import BAND_ALPHA, GUIDE_LW
+
+MS = 3
+N_BAND = 2000
+
+
+def _s(ds):
+    return ds[0].res["settings"].sem
+
+
+def _legend(ax, ds, **kw):
+    if len(ds) > 1:
+        ax.legend(handlelength=1.2, **kw)
+
+
+def _per_unit(d, name):
+    """Sum of a per-FOV array over the FOVs of each unit: {unit: array}."""
+    F, arr = d.res["F"], d.res["arrays"][name]
+    out = {}
+    for u, idx in F.groupby("unit").indices.items():
+        out[u] = arr[idx].sum(0)
+    return out
+
+
+def _unit_curve(ax, X, num, den, colour, label=None, ls="-", band=True, seed=0):
+    """Pooled ratio Σ num / Σ den over units with a 95 % band from resampling the units."""
+    keys = [k for k in num if np.all(np.asarray(den[k]) > 0)]
+    if not keys:
+        return
+    N = np.array([num[k] for k in keys], float)
+    D = np.array([np.broadcast_to(den[k], N.shape[1:]) for k in keys], float)
+    ax.plot(X, N.sum(0) / D.sum(0), color=colour, lw=0.8 if ls == "-" else GUIDE_LW, ls=ls, label=label)
+    if band and len(keys) >= 5:
+        idx = np.random.default_rng(seed).integers(0, len(keys), (N_BAND, len(keys)))
+        bs = N[idx].sum(1) / D[idx].sum(1)
+        ax.fill_between(X, np.percentile(bs, 2.5, axis=0), np.percentile(bs, 97.5, axis=0), color=colour,
+                        alpha=BAND_ALPHA, lw=0)
+
+
+def _shape(d):
+    CL = d.res["CL"]
+    return CL[CL.used_for_shape.astype(bool)]
+
+
+def _ecdf(ax, v, d):
+    v = np.sort(np.asarray(v, float)[np.isfinite(np.asarray(v, float))])
+    if len(v):
+        ax.step(v, np.arange(1, len(v) + 1) / len(v), where="post", color=d.color, lw=0.8, label=d.label)
+
+
+# ------------------------------------------------------------------------------------------------ strip panels
+def _strip(ax, ds, col, ylabel):
+    """One column of dots per group: SEM FOVs, SEM cells, then the FOVs of every run; bar = median."""
+    from ..modes.neuron_sem import unit_ci
+    s = _s(ds)
+    groups = []
+    for d in ds:
+        if d.is_experiment:
+            groups.append(("SEM\nFOVs", d.res["F"][col], d.res["F"].unit, d.color, 0.35))
+            if d.res.get("C") is not None and col in d.res["C"]:
+                groups.append(("SEM\ncells", d.res["C"][col], d.res["C"].cell_id, d.color, 0.9))
+        else:
+            groups.append((d.label.replace("_", "_​"), d.res["F"][col], d.res["F"].unit, d.color, 0.35))
+    for i, (lab, v, u, colour, alpha) in enumerate(groups):
+        v = np.asarray(v, float)
+        ok = np.isfinite(v)
+        jit = (np.random.default_rng(i).random(ok.sum()) - 0.5) * 0.28
+        ax.scatter(i + jit, v[ok], s=MS, color=colour, alpha=alpha, lw=0)
+        ax.plot([i - 0.25, i + 0.25], [np.nanmedian(v)] * 2, color="k", lw=1.0, zorder=3)
+        lo, hi = unit_ci(v, u, s)
+        if np.isfinite(lo):
+            ax.plot([i, i], [lo, hi], color="k", lw=0.8, zorder=3)
+    ax.set_xticks(range(len(groups)), [g[0] for g in groups], fontsize=5)
+    ax.tick_params(axis="x", which="both", length=0)
+    ax.minorticks_off()
+    ax.set_xlim(-0.6, len(groups) - 0.4)
+    ax.set_ylabel(ylabel)
+
+
+def p_qt_density(ax, ds):
+    _strip(ax, ds, "qt_per_um2", "Qt per µm²")
+
+
+def p_cluster_density(ax, ds):
+    _strip(ax, ds, "clusters_per_um2", "agglomerates per µm²")
+
+
+def p_frac_in_clusters(ax, ds):
+    _strip(ax, ds, "frac_in_clusters", "fraction of Qt in agglomerates")
+
+
+def p_excess(ax, ds):
+    _strip(ax, ds, "excess_frac_in_clusters", "excess over random placement")
+
+
+def p_frac_nn(ax, ds):
+    _strip(ax, ds, "frac_nn_le_link", f"fraction with NN ≤ {_s(ds).link_nm:g} nm")
+
+
+# ------------------------------------------------------------------------------------------------ curves
+def p_nn_distribution(ax, ds):
+    s = _s(ds)
+    for d in ds:
+        tot = d.res["arrays"]["nn_hist"].sum(0)
+        if tot.sum():
+            ax.stairs(tot / tot.sum(), s.nn_edges, color=d.color, lw=0.8, label=d.label)
+    ax.axvline(s.link_nm, color="0.5", lw=GUIDE_LW, ls=":")
+    ax.set_xlim(0, 250)
+    ax.set_xlabel("nearest-neighbour distance (nm)")
+    ax.set_ylabel(f"fraction of Qt per {s.nn_bin_nm:g} nm bin")
+    _legend(ax, ds)
+
+
+def p_nn_cumulative(ax, ds):
+    s = _s(ds)
+    X = s.nn_edges[1:]
+    for d in ds:
+        nn = {k: np.cumsum(v) for k, v in _per_unit(d, "nn_hist").items()}
+        rnd = {k: np.cumsum(v) for k, v in _per_unit(d, "rnd_nn_hist").items()}
+        F, arr = d.res["F"], d.res["arrays"]
+        n_nn = {u: float(np.where(arr["n_all"][idx] > 1, arr["n"][idx], 0).sum())
+                for u, idx in F.groupby("unit").indices.items()}
+        _unit_curve(ax, X, nn, n_nn, d.color, d.label)
+        _unit_curve(ax, X, rnd, n_nn, d.color, ls="--", band=False)
+    ax.axvline(s.link_nm, color="0.5", lw=GUIDE_LW, ls=":")
+    ax.set_xlim(0, 250)
+    ax.set_ylim(0, 1.02)
+    ax.set_xlabel("nearest-neighbour distance (nm)")
+    ax.set_ylabel("cumulative fraction of Qt")
+    _legend(ax, ds, loc="lower right")
+
+
+def p_pair_correlation(ax, ds):
+    s = _s(ds)
+    for d in ds:
+        den = _per_unit(d, "gr_den")
+        _unit_curve(ax, s.gr_r, _per_unit(d, "gr_num"), den, d.color, d.label)
+        _unit_curve(ax, s.gr_r, _per_unit(d, "rnd_gr_num"), den, d.color, ls="--", band=False)
+    ax.axhline(1, color="0.5", lw=GUIDE_LW, ls=":")
+    ax.set_yscale("log")
+    ax.set_xlabel("$r$ (nm)")
+    ax.set_ylabel("$g(r)$ in the image plane")
+    _legend(ax, ds)
+
+
+def p_linking_sweep(ax, ds):
+    s = _s(ds)
+    for d in ds:
+        n = _per_unit(d, "n")
+        _unit_curve(ax, s.sweep, _per_unit(d, "sweep_in"), n, d.color, d.label)
+        _unit_curve(ax, s.sweep, _per_unit(d, "rnd_sweep_in"), n, d.color, ls="--", band=False)
+    ax.axvline(s.link_nm, color="0.5", lw=GUIDE_LW, ls=":")
+    ax.set_ylim(0, 1.02)
+    ax.set_xlabel("linking distance (nm)")
+    ax.set_ylabel("fraction of Qt in agglomerates")
+    _legend(ax, ds, loc="lower right")
+
+
+# ------------------------------------------------------------------------------------------------ agglomerates
+def p_cluster_sizes(ax, ds):
+    for d in ds:
+        v = np.sort(d.res["CL"].n_qt.to_numpy())
+        if len(v):
+            ax.step(v, 1 - np.arange(len(v)) / len(v), where="post", color=d.color, lw=0.8, label=d.label)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("agglomerate size $k$ (Qt)")
+    ax.set_ylabel("fraction of agglomerates ≥ $k$")
+    _legend(ax, ds)
+
+
+def p_size_classes(ax, ds):
+    s = _s(ds)
+    names = s.size_class_names
+    w = 0.8 / len(ds)
+    for i, d in enumerate(ds):
+        F = d.res["F"]
+        v = F[names].sum() / F.area_um2.sum() * 100
+        ax.bar(np.arange(len(names)) + (i - (len(ds) - 1) / 2) * w, v, w, color=d.color, label=d.label)
+    ax.set_xticks(range(len(names)), [f"{lo}–{hi}" if hi else f"{lo}+" for lo, hi in s.size_classes])
+    ax.tick_params(axis="x", which="both", length=0)
+    ax.minorticks_off()
+    ax.set_xlabel("agglomerate size (Qt)")
+    ax.set_ylabel("agglomerates per 100 µm²")
+    _legend(ax, ds)
+
+
+def _shape_panel(col, xlabel):
+    def f(ax, ds):
+        for d in ds:
+            _ecdf(ax, _shape(d)[col].replace(np.inf, np.nan), d)
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel("cumulative fraction")
+        _legend(ax, ds, loc="lower right")
+    return f
+
+
+def p_size_vs_rg_fit(ax, ds):
+    """Size against R_g (log-log), fit of log n on log R_g (agglomerates not at the border)."""
+    from .. import metrics_2d as m2
+    s = _s(ds)
+    for d in ds:
+        CL = _shape(d)
+        ax.scatter(CL.rg_nm, CL.n_qt, s=MS, color=d.color, lw=0, alpha=0.7, label=d.label)
+        fit = m2.fractal_fit(CL.assign(unit=CL["unit"]), s, np.random.default_rng(s.seed), unit="unit")
+        if np.isfinite(fit["df"]):
+            xs = np.geomspace(CL.rg_nm.min(), CL.rg_nm.max(), 20)
+            ax.plot(xs, np.exp(fit["intercept"]) * xs ** fit["df"], color=d.color, lw=GUIDE_LW, ls="--",
+                    label=f"D = {fit['df']:.2f}")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("$R_\\mathrm{g}$ (nm)")
+    ax.set_ylabel("Qt in the agglomerate")
+    ax.legend(loc="upper left", handlelength=1.2)
+
+
+def p_rg_vs_size(ax, ds):
+    """Radius of gyration against agglomerate size, linear axes (all agglomerates of the analysed FOVs)."""
+    for d in ds:
+        CL = d.res["CL"]
+        ax.scatter(CL.n_qt, CL.rg_nm, s=MS, color=d.color, lw=0, alpha=0.7, label=d.label)
+    ax.set_xlim(left=0)
+    ax.set_ylim(bottom=0)
+    ax.set_xlabel("Qt per agglomerate")
+    ax.set_ylabel("$R_\\mathrm{g}$ (nm)")
+    _legend(ax, ds)
+
+
+def p_profiles(ax, ds):
+    bins = np.arange(10, 80, 2)
+    for d in ds:
+        v = d.res["Q"].diam_nm.to_numpy(float)
+        v = v[np.isfinite(v)]
+        if len(v):
+            h, e = np.histogram(v, bins)
+            ax.stairs(h / len(v), e, color=d.color, lw=0.8, label=d.label)
+    ax.axvline(55, color="0.5", lw=GUIDE_LW, ls=":")
+    ax.set_xlabel("Qt profile diameter (nm)")
+    ax.set_ylabel("fraction per 2 nm bin")
+    _legend(ax, ds, loc="upper left")
+
+
+FIGURES = [
+    ("qt_density", "Qt density", "Qt per µm² of the analysed area: SEM per FOV and per cell, simulation per virtual FOV "
+     "(passing the SEM FOV filter). Bar: median; whisker: 95 % interval (SEM cells resampled; simulation: blocks of 8 "
+     "consecutive sections resampled). The SEM frame contains also other structures, the virtual FOV only simulated "
+     "cytoplasm: densities per µm² are not directly comparable.", p_qt_density),
+    ("agglomerate_density", "agglomerate density", "Agglomerates (linked groups, 75 nm, ≥ 5 Qt) per µm²; layout as Qt "
+     "density.", p_cluster_density),
+    ("fraction_in_agglomerates", "Qt in agglomerates", "Fraction of the counted Qt in agglomerates; layout as Qt density.",
+     p_frac_in_clusters),
+    ("excess_over_random", "excess over random", "Fraction of Qt in agglomerates minus its mean over 20 random "
+     "placements of the same number of Qt in the same frame (minimum distance = 1st percentile of the SEM nearest-"
+     "neighbour distances).", p_excess),
+    ("fraction_nn_within_link", "neighbour within 75 nm", "Fraction of Qt whose nearest neighbour is closer than the "
+     "linking distance.", p_frac_nn),
+    ("nn_distribution", "nearest neighbour", "Nearest-neighbour distances of the counted Qt (neighbours: any Qt of the "
+     "frame), all FOVs pooled (fraction per 5 nm bin). Dotted: linking distance.", p_nn_distribution),
+    ("nn_cumulative", "nearest neighbour, cumulative", "Cumulative fraction of Qt with a neighbour closer than the "
+     "distance, pooled over cells (SEM) or blocks of sections (simulation), 95 % band from resampling them; dashed: "
+     "random placement.", p_nn_cumulative),
+    ("pair_correlation", "pair correlation", "g(r) in the image plane (translation edge correction, 20 nm bins), pooled "
+     "over cells or blocks with 95 % band; dashed: random placement; dotted: g = 1. Normalised by the Qt density of "
+     "each frame.", p_pair_correlation),
+    ("linking_sweep", "linking-distance sweep", "Fraction of Qt in agglomerates (≥ 5 Qt) against the linking distance, "
+     "pooled with 95 % band; dashed: random placement; dotted: 75 nm. SEM: agglomerates found per image.",
+     p_linking_sweep),
+    ("agglomerate_sizes", "agglomerate sizes", "Fraction of agglomerates with at least k Qt, all agglomerates of the "
+     "analysed FOVs.", p_cluster_sizes),
+    ("size_classes", "size classes", "Agglomerates per 100 µm² of analysed area in three size classes.", p_size_classes),
+    ("shape_rg", "radius of gyration", "Radius of gyration of the Qt centres, cumulative over agglomerates not at the "
+     "image border (a Qt centre within 75 nm).", _shape_panel("rg_nm", "$R_\\mathrm{g}$ (nm)")),
+    ("shape_max_diameter", "maximum diameter", "Centre span + mean Qt diameter (simulation: profiles scaled to the SEM "
+     "outline median), agglomerates not at the border.", _shape_panel("max_diameter_nm", "maximum diameter (nm)")),
+    ("shape_elongation", "elongation", "Square root of the ratio of the principal moments, agglomerates not at the "
+     "border.", _shape_panel("elongation", "elongation")),
+    ("shape_area_fraction", "Qt area fraction", "Qt area / hull grown by the Qt radius, agglomerates not at the border.",
+     _shape_panel("qt_area_fraction", "Qt area fraction")),
+    ("shape_coordination", "coordination", "Neighbours within the linking distance, mean per agglomerate, agglomerates "
+     "not at the border.", _shape_panel("coordination", "neighbours within 75 nm")),
+    ("shape_nn_inside", "NN inside", "Mean nearest-neighbour distance inside the agglomerate, agglomerates not at the "
+     "border.", _shape_panel("intra_nn_nm", "NN distance inside (nm)")),
+    ("size_vs_rg_fit", "size vs radius of gyration", "Qt per agglomerate against R_g (log-log), agglomerates not at the "
+     "border; dashed: fit of log n on log R_g (slope D), with ≥ 20 agglomerates spanning ≥ 3x in size.",
+     p_size_vs_rg_fit),
+    ("rg_vs_size", "radius of gyration", "Radius of gyration against the number of Qt of every agglomerate of the "
+     "analysed FOVs, linear axes.", p_rg_vs_size),
+    ("profile_diameters", "Qt profile sizes", "Qt profile diameters. SEM: equivalent diameter of the curated outlines; "
+     "simulation: widest cut of the sphere inside the section (merged detections: the largest). Dotted: 55 nm.",
+     p_profiles),
+]
+
+
+def key_rows(exp: dict) -> list:
+    """Rows of the report cover: the measures of the comparison table (keys 'level|metric')."""
+    return [("FOV|qt_per_um2", "Qt per µm² (FOV median)", ".3g"),
+            ("FOV|clusters_per_um2", "agglomerates per µm²", ".3g"),
+            ("FOV|frac_in_clusters", "fraction of Qt in agglomerates", ".3f"),
+            ("FOV|excess_frac_in_clusters", "excess over random", ".3f"),
+            ("FOV|frac_nn_le_link", "fraction with NN ≤ 75 nm", ".3f"),
+            ("Qt|nn_nm", "nearest-neighbour distance (nm)", ".1f"),
+            ("cluster|n_qt", "Qt per agglomerate", ".3g"),
+            ("cluster (shape)|rg_nm", "radius of gyration (nm)", ".1f"),
+            ("cluster (shape)|max_diameter_nm", "maximum diameter (nm)", ".0f"),
+            ("cluster (shape)|qt_area_fraction", "Qt area fraction", ".3f"),
+            ("cluster (shape)|elongation", "elongation", ".2f"),
+            ("cluster (shape)|coordination", "neighbours within 75 nm", ".2f"),
+            ("cluster (shape)|intra_nn_nm", "NN inside (nm)", ".1f"),
+            ("fit|size-Rg slope D", "size vs R_g: slope D", ".2f"),
+            ("Qt|diam_nm", "Qt profile diameter (nm)", ".1f")]

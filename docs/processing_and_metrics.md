@@ -124,3 +124,28 @@ Reproduction of the R3 reference (`tests/test_metrics_2d.py::test_reproduce_lega
 summary tables and the per-FOV metrics with their random reference are identical to 02a; agglomerates identical as a
 set (the numbering of equally large agglomerates in one overlap group depends on the pandas version); D = 1.562 equal,
 its interval differs in the third digit (02a drew it from the random stream of its figures).
+
+## Virtual SEM sections (`qtft_em.sectioning`, `modes.neuron_sem.process_run`)
+
+Ported from notebook 03a without changing what it computes. A run (periodic box, EM export) is cut into sections and
+every section treated like one SEM image, with the settings of the SEM reference:
+
+| Step | Definition |
+|---|---|
+| sections | 70 nm thick, parallel to the box faces (x, y, z), laid end to end; a Qt counts if its centre lies in the section (`min_cap_nm` = R; smaller values widen the section by R − min_cap) |
+| profile | widest cut of the Qt sphere inside the section (55 nm for a centre inside) |
+| field of view | one per section, exactly the SEM frame (1024 × 725 px at the median SEM pixel size, 4088 × 2894 nm), at a random position in the periodic section plane; the box must be larger than the frame |
+| detections | projected Qt closer than the minimum distance of the SEM random reference (30.6 nm) are one detection at their mean position |
+| metrics | those of the SEM (metrics_2d), whole frame counted; shape measures with the profiles scaled to the median diameter of the SEM outlines (50.6 nm) |
+| FOV filter | the filter of the SEM selection (e.g. ≥ 1 agglomerate per FOV) |
+| unit | blocks of 8 consecutive sections (560 nm) for the 95 % intervals |
+
+Comparison (`neuron_sem.comparison_table`, from 04a): per measure the SEM median with a 95 % interval (cells
+resampled), the simulation median (blocks resampled), the difference, and the distance between the distributions
+(Kolmogorov–Smirnov D, Wasserstein); no p-values (the number of virtual FOVs is arbitrary, all come from one simulated
+sample). KS D is computed on values rounded to 1e-9, so equal values computed in another order count as ties.
+
+Reproduction of the old Qt15 comparison (`tests/test_sectioning.py::test_reproduce_legacy_03a_04a`): the 03a tables
+(213 sections, 2596 detections, 215 agglomerates) and per-FOV metrics, and the 04a comparison table (15 measures × 15
+numbers) are identical. Not ported: the example page C01 of 04a (it needs a raw SEM image from Drive) and the 2D-vs-3D
+tables of 03a.

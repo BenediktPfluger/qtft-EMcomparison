@@ -29,3 +29,22 @@ together into `report.pdf` (cover with the key values per dataset, then 3 × 3 p
 Write `p_<name>(ax, ds)` in the figure module of the mode and add one line `(name, title, caption, function)` to
 its `FIGURES` list. Reports and panel exports pick it up; the data it needs must be in the result dict (and in
 `save_result` / `load_result` if it is read back from a reference).
+
+## SEM figure set (`qtft_em.figures.sem.FIGURES`), mode neuron_sem
+
+The figures of notebook 04a (C02–C10), every panel on its own; the reference alone or with any number of runs.
+Strip panels show SEM per FOV and per cell, then every run per virtual FOV; curves are pooled over cells (SEM) or blocks
+of sections (simulation) with a 95 % band; dashed curves: the random placement.
+
+| Name | Content |
+|---|---|
+| `qt_density`, `agglomerate_density` | Qt and agglomerates per µm² (strips) |
+| `fraction_in_agglomerates`, `excess_over_random`, `fraction_nn_within_link` | clustering (strips) |
+| `nn_distribution`, `nn_cumulative` | nearest-neighbour distances, pooled and cumulative |
+| `pair_correlation` | g(r) in the image plane |
+| `linking_sweep` | fraction in agglomerates against the linking distance |
+| `agglomerate_sizes`, `size_classes` | sizes: complementary cumulative, per 100 µm² in classes |
+| `shape_rg`, `shape_max_diameter`, `shape_elongation`, `shape_area_fraction`, `shape_coordination`, `shape_nn_inside` | shapes of agglomerates not at the border (cumulative) |
+| `size_vs_rg_fit` | Qt per agglomerate against R_g, log-log, with the fit D |
+| `rg_vs_size` | R_g against Qt per agglomerate, **linear axes** |
+| `profile_diameters` | Qt profile diameters |

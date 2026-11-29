@@ -12,6 +12,7 @@ against Baseline); the SEM figures are those of the comparison with simulations.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import pickle
@@ -321,8 +322,10 @@ def statistics(C, s: m2.SemSettings):
 
 
 # ------------------------------------------------------------------------------------------------ reference
-def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite_cache: bool = False) -> Path:
-    """Build the SEM reference from a selection and write it to reference/<version>/. Returns the folder."""
+def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite_cache: bool = False,
+                    figures: bool = True) -> Path:
+    """Build the SEM reference from a selection and write it to reference/<version>/ (tables, curves, manifest;
+    figures and report.pdf if figures). Returns the folder."""
     t0 = time.time()
     s0 = settings.sem
     SEL, FOV, PART, win = load_selection(settings.selection, s0)
@@ -331,6 +334,7 @@ def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite
     s = m2.SemSettings(**{**s0.as_dict(), "d_min_nm": d_min})
     n_cl, n_in, gsizes, gsweep, merged = overlap_groups(settings.selection, FOV, PART, s)
     FM = fov_metric_cache(settings.selection, FOV, PART, win, s, overwrite_cache)
+    FM_image = copy.deepcopy(FM)                # per image, before the overlap-group counts (curves as 04a)
     for k, m in FM.items():                     # agglomerates of the data: from the overlap groups (counted once)
         o = m["obs"]
         o["n_clusters"], o["n_in_clusters"] = n_cl.get(k, 0), n_in.get(k, 0)
@@ -393,7 +397,7 @@ def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite
     if len(K):
         K.to_csv(out / "comparisons_vs_baseline.csv", index=False)
     pd.DataFrame(fits).to_csv(out / "fractal_dimension.csv", index=False)
-    _write_curves(out / "curves", s, FOV, FM, curves)
+    _write_curves(out / "curves", s, FOV, FM_image, gsweep, curves)
     key_values = {"n_fovs": int(len(FOV)), "n_cells_analysed": int(len(C)), "n_qt": int(FOV.n_qt.sum()),
                   "n_clusters": int(FOV.n_clusters.sum()), "d_min_nm": d_min,
                   **{f"{r.metric}_median": r.estimate for r in S.itertuples() if r.metric != "responder"}}
@@ -404,11 +408,14 @@ def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite
     man = provenance.manifest(inputs=inputs, settings=st.as_dict(), mode=MODE, version=settings.version,
                               selection=SEL, seconds=round(time.time() - t0, 1))
     provenance.write_manifest(out / "manifest.json", man)
+    if figures:
+        reference_figures(settings.version)
     return out
 
 
-def _write_curves(d: Path, s: m2.SemSettings, FOV, FM, curves) -> None:
-    """Per-FOV arrays (fov_arrays.npz) and per-cell curves (CSV) for the figures and the comparison."""
+def _write_curves(d: Path, s: m2.SemSettings, FOV, FM, group_sweep, curves) -> None:
+    """Per-FOV arrays (fov_arrays.npz: the metrics of each image, as the per-FOV cache, plus the linking sweep of the
+    overlap groups) and per-cell curves (CSV) for the figures and the comparison."""
     keys = list(FOV.key)
     arr = {"keys": np.array(keys), "nn_edges_nm": s.nn_edges, "gr_r_nm": s.gr_r, "sweep_nm": s.sweep}
     for name, get in (("n", lambda m: m["obs"]["n"]), ("n_all", lambda m: m["obs"]["n_all"]),
@@ -417,6 +424,7 @@ def _write_curves(d: Path, s: m2.SemSettings, FOV, FM, curves) -> None:
                       ("rnd_gr_num", lambda m: m["rnd_gr_num"]), ("sweep_in", lambda m: m["obs"]["sweep_in"]),
                       ("rnd_sweep_in", lambda m: m["rnd_sweep_in"])):
         arr[name] = np.array([get(FM[k]) for k in keys])
+    arr["sweep_in_groups"] = np.array([group_sweep[k] for k in keys])
     np.savez_compressed(d / "fov_arrays.npz", **arr)
     cells = list(curves)
     nn = pd.DataFrame({"nn_nm": s.nn_edges[1:]})
@@ -430,3 +438,258 @@ def _write_curves(d: Path, s: m2.SemSettings, FOV, FM, curves) -> None:
     nn.to_csv(d / "cells_nn_cumulative.csv", index=False)
     gr.to_csv(d / "cells_pair_correlation.csv", index=False)
     sw.to_csv(d / "cells_linking_sweep.csv", index=False)
+
+
+# ------------------------------------------------------------------------------------------------ comparison
+TABLE_FOV_METRICS = ["qt_per_um2", "clusters_per_um2", "frac_in_clusters", "excess_frac_in_clusters", "frac_nn_le_link"]
+TABLE_CLUSTER_METRICS = [("n_qt", "all"), ("rg_nm", "shape"), ("max_diameter_nm", "shape"), ("elongation", "shape"),
+                         ("qt_area_fraction", "shape"), ("coordination", "shape"), ("intra_nn_nm", "shape")]
+ARRAYS = ("n", "n_all", "nn_hist", "rnd_nn_hist", "gr_num", "gr_den", "rnd_gr_num", "sweep_in", "rnd_sweep_in")
+
+
+def _add_fov_ratios(F):
+    with np.errstate(invalid="ignore", divide="ignore"):
+        F["frac_in_clusters"] = F.n_in_clusters / F.n_qt
+        F["frac_in_clusters_random"] = F.rnd_n_in_clusters / F.n_qt
+        F["frac_nn_le_link"] = F.nn_le_link / F.n_qt
+    F["excess_frac_in_clusters"] = F.frac_in_clusters - F.frac_in_clusters_random
+    F["qt_per_um2"] = F.n_qt / F.area_um2
+    F["clusters_per_um2"] = F.n_clusters / F.area_um2
+    return F
+
+
+def load_reference_dataset(version: str | None = None) -> dict:
+    """The SEM reference as a dataset for the figures and the comparison (as 04a reads 02a): FOVs and agglomerates
+    of the analysed cells (unit = cell), counted Qt, per-cell values, per-FOV arrays of each image."""
+    ref = reference_dir(version)
+    st = settings_of(version)
+    C = pd.read_csv(ref / "cell_metrics.csv")
+    F = pd.read_csv(ref / "fov_metrics.csv")
+    F = _add_fov_ratios(F[F.cell_id.isin(C.cell_id)].copy())
+    F["unit"] = F.cell_id
+    CL = pd.read_csv(ref / "cluster_metrics.csv")
+    CL = CL[CL.cell_analysed.astype(bool)].copy()
+    CL["unit"] = CL.cell_id
+    P = pd.read_csv(ref / "particle_metrics.csv")
+    P = P[P["Image origin"].isin(F.key) & P.owned.astype(bool)].merge(F[["key", "unit"]], left_on="Image origin",
+                                                                      right_on="key")
+    arr = np.load(ref / "curves" / "fov_arrays.npz")
+    pos = {k: i for i, k in enumerate(arr["keys"])}
+    rows = [pos[k] for k in F.key]
+    fov_arrays = {n: arr[n][rows] for n in ARRAYS}
+    sel = json.loads((selection_dir(st.selection) / "selection.json").read_text())
+    return dict(kind="sem", F=F.reset_index(drop=True), C=C, CL=CL, Q=P[["unit", "nn_nm", "diam_nm"]], arrays=fov_arrays,
+                settings=st, selection=sel, label=f"SEM {', '.join(sel['conditions'])} {', '.join(sel['rounds'])}")
+
+
+def process_run(sim, version: str | None = None, section_settings=None) -> dict:
+    """A simulation run cut into virtual SEM sections and analysed like the SEM reference (its settings, minimum
+    distance, pixel size, Qt outline diameter and FOV filter). Returns the run as a dataset (FOVs passing the SEM
+    selection filter, unit = block of sections) plus all tables."""
+    from .. import sectioning as sc
+    if not sim.periodic:
+        raise NotImplementedError("virtual sections need a periodic box")
+    ss = section_settings or sc.SectionSettings()
+    st = settings_of(version)
+    s = st.sem
+    ref = reference_dir(version)
+    F_SEM = pd.read_csv(ref / "fov_metrics.csv")
+    P = pd.read_csv(ref / "particle_metrics.csv")
+    sel = json.loads((selection_dir(st.selection) / "selection.json").read_text())
+    px = float(F_SEM.px_nm.median()) if ss.px == "median" else float(ss.px)
+    W, H = s.image_width_px * px, s.data_bar_row * px
+    merge = s.d_min_nm if ss.merge == "d_min" else (None if ss.merge is None else float(ss.merge))
+    shape_d = (float(np.median(P.loc[P.owned.astype(bool), "diam_nm"])) if ss.shape_diameter == "sem_median"
+               else None if ss.shape_diameter in (None, "profile") else float(ss.shape_diameter))
+    SEC, DET, QT = sc.sections(sim.table, sim.meta["box_size_xyz_nm"], W, H, px, merge, ss)
+    FOV, DET, QT, CL, FM = sc.section_metrics(SEC, DET, QT, W, H, px, s, ss, shape_d,
+                                              int(sel.get("min_clusters_per_fov") or 0),
+                                              int(sel.get("min_qt_per_fov") or 0))
+    F = _add_fov_ratios(FOV[FOV.passes_selection_filter].copy()).reset_index(drop=True)
+    F["unit"] = F.block
+    CLs = CL[CL.key.isin(F.key)].copy()
+    CLs["unit"] = CLs.block
+    Q = DET[DET["Image origin"].isin(F.key)].rename(columns={"Image origin": "key"}).merge(F[["key", "unit"]], on="key")
+    arrays = {n: np.array([(FM[k]["obs"][n] if n in FM[k]["obs"] else FM[k][n]) for k in F.key]) for n in ARRAYS}
+    info = dict(run_name=sim.name, time_s=sim.meta["time_s"], n_replicas=len(sim.replicas), px_nm=px, merge_nm=merge,
+                shape_diameter_nm=shape_d, n_sections=int(len(FOV)), n_fovs_pass_filter=int(len(F)),
+                sections=ss.as_dict(), qt_per_um3=sim.params.get("qt_per_um3"),
+                effective_thickness_nm=ss.effective_thickness)
+    return dict(kind="sim", F=F, C=None, CL=CLs, Q=Q[["unit", "nn_nm", "diam_nm"]], arrays=arrays, settings=st,
+                info=info, tables=dict(fov_metrics=FOV, detections=DET, qt_in_fovs=QT, cluster_metrics=CL))
+
+
+def unit_ci(values, units, s: m2.SemSettings, stat=np.median, B=2000, seed=0):
+    """95 % interval of `stat` when whole units (cells, blocks of sections) are resampled (04a)."""
+    v, u = np.asarray(values, float), np.asarray(units)
+    ok = ~np.isnan(v)
+    v, u = v[ok], u[ok]
+    uu = np.unique(u)
+    if len(uu) < s.min_cells_for_stats:
+        return np.nan, np.nan
+    idx = {k: np.flatnonzero(u == k) for k in uu}
+    rng = np.random.default_rng(seed)
+    bs = [stat(v[np.concatenate([idx[k] for k in rng.choice(uu, len(uu))])]) for _ in range(B)]
+    return tuple(np.percentile(bs, [2.5, 97.5]))
+
+
+def _dist(a, b):
+    from scipy.stats import ks_2samp, wasserstein_distance
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    a, b = a[np.isfinite(a)], b[np.isfinite(b)]
+    if not len(a) or not len(b):
+        return dict(ks_D=np.nan, wasserstein=np.nan)
+    # KS D: equal values computed in another order (e.g. 16/7 as a mean) differ in the last bit and would not count as
+    # ties; rounded to 1e-9, far below any real difference of these measures
+    return dict(ks_D=ks_2samp(np.round(a, 9), np.round(b, 9)).statistic, wasserstein=wasserstein_distance(a, b))
+
+
+def size_rg_fits(exp: dict, run: dict) -> tuple[dict, dict]:
+    """Size-R_g fits of the agglomerates not at the border, SEM then simulation from one random stream (as 04a);
+    every run gets its own stream, so a run's result does not depend on the other runs."""
+    s = exp["settings"].sem
+    rng = np.random.default_rng(s.seed)
+    sh = lambda d: d["CL"][d["CL"].used_for_shape.astype(bool)]
+    return m2.fractal_fit(sh(exp), s, rng, unit="unit"), m2.fractal_fit(sh(run), s, rng, unit="unit")
+
+
+def comparison_table(exp: dict, run: dict) -> pd.DataFrame:
+    """Every measure: SEM median with 95 % interval (cells resampled), simulation median (blocks resampled),
+    difference and distance between the distributions (KS D, Wasserstein); no p-values (04a)."""
+    s = exp["settings"].sem
+    F_SEM, F_SIM, C = exp["F"], run["F"], exp["C"]
+    rows = []
+    for col in TABLE_FOV_METRICS:
+        s_lo, s_hi = unit_ci(F_SEM[col], F_SEM.unit, s)
+        c_lo, c_hi = m2.boot_median_ci(C[col], s, m2.rng_for(s.seed, "04a", col))
+        m_lo, m_hi = unit_ci(F_SIM[col], F_SIM.unit, s)
+        rows.append(dict(level="FOV", metric=col, sem_n=len(F_SEM), sem_median=F_SEM[col].median(), sem_ci_lo=s_lo,
+                         sem_ci_hi=s_hi, sem_cells_n=len(C), sem_cells_median=C[col].median(), sem_cells_ci_lo=c_lo,
+                         sem_cells_ci_hi=c_hi, sim_n=len(F_SIM), sim_median=F_SIM[col].median(), sim_ci_lo=m_lo,
+                         sim_ci_hi=m_hi, diff_sim_minus_sem=F_SIM[col].median() - F_SEM[col].median(),
+                         **_dist(F_SEM[col], F_SIM[col])))
+    sh = lambda d: d["CL"][d["CL"].used_for_shape.astype(bool)]
+    for col, sub in TABLE_CLUSTER_METRICS:
+        a, b = (exp["CL"], run["CL"]) if sub == "all" else (sh(exp), sh(run))
+        va, vb = a[col].replace(np.inf, np.nan), b[col].replace(np.inf, np.nan)
+        s_lo, s_hi = unit_ci(va, a.unit, s)
+        m_lo, m_hi = unit_ci(vb, b.unit, s)
+        rows.append(dict(level="cluster" if sub == "all" else "cluster (shape)", metric=col, sem_n=len(a),
+                         sem_median=va.median(), sem_ci_lo=s_lo, sem_ci_hi=s_hi, sim_n=len(b), sim_median=vb.median(),
+                         sim_ci_lo=m_lo, sim_ci_hi=m_hi, diff_sim_minus_sem=vb.median() - va.median(), **_dist(va, vb)))
+    for col in ("nn_nm", "diam_nm"):
+        a, b = exp["Q"][col], run["Q"][col]
+        s_lo, s_hi = unit_ci(a, exp["Q"].unit, s)
+        m_lo, m_hi = unit_ci(b, run["Q"].unit, s)
+        rows.append(dict(level="Qt", metric=col, sem_n=int(a.notna().sum()), sem_median=a.median(), sem_ci_lo=s_lo,
+                         sem_ci_hi=s_hi, sim_n=int(b.notna().sum()), sim_median=b.median(), sim_ci_lo=m_lo,
+                         sim_ci_hi=m_hi, diff_sim_minus_sem=b.median() - a.median(), **_dist(a, b)))
+    fs, fm = size_rg_fits(exp, run)
+    rows.append(dict(level="fit", metric="size-Rg slope D", sem_n=int(fs["n_clusters"]), sem_median=fs["df"],
+                     sem_ci_lo=fs["df_lo"], sem_ci_hi=fs["df_hi"], sim_n=int(fm["n_clusters"]), sim_median=fm["df"],
+                     sim_ci_lo=fm["df_lo"], sim_ci_hi=fm["df_hi"], diff_sim_minus_sem=fm["df"] - fs["df"]))
+    T = pd.DataFrame(rows)
+    T["note"] = ("SEM CI: cells resampled; sim CI: blocks of sections resampled (one simulated sample); KS D / "
+                 "Wasserstein: distance between the two distributions; no p-values (number of virtual FOVs arbitrary)")
+    return T
+
+
+def key_values_of(table: pd.DataFrame, side: str) -> dict:
+    """Medians of the comparison table as key values of one side ('sem' or 'sim'), keyed '<level>|<metric>'."""
+    return {f"{r.level}|{r.metric}": getattr(r, f"{side}_median") for r in table.itertuples()}
+
+
+def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, section_settings=None,
+                 title: str | None = None) -> Path:
+    """Compare one or several simulation runs with the SEM reference; returns out_dir.
+
+    Every run is cut into virtual sections and analysed like the SEM (process_run); its tables go to
+    out_dir/runs/<run name>/, one comparison table per run to out_dir/comparison_table.csv, the SEM figure set with
+    the reference and all runs to out_dir/figures/ and report.pdf; comparison.json records the reference version and
+    its inputs, the runs and their exports (md5), the settings and the commit."""
+    from ..datasets import datasets
+    from ..figures.sem import FIGURES, key_rows
+    from ..report import make_report, save_panels
+    from ..simulation import CSV_NAME, export_dir, read_run
+    from .fibsem_mode import short_label, unique_labels
+    ref = reference_dir(version)
+    man = provenance.read_manifest(ref / "manifest.json")
+    exp = load_reference_dataset(version)
+    out = Path(out_dir)
+    sims, runs, tables = [], [], []
+    for rd in run_dirs:
+        sim = read_run(rd)
+        res = process_run(sim, version, section_settings)
+        d = out / "runs" / sim.name
+        d.mkdir(parents=True, exist_ok=True)
+        for name, t in res["tables"].items():
+            t.to_csv(d / f"{name}.csv", index=False)
+        sims.append(res)
+        runs.append({"run_name": sim.name, "run_dir": str(Path(rd).expanduser()), "step": sim.meta["step"],
+                     "time_s": sim.meta["time_s"], "n_replicas": len(sim.replicas), **res["info"],
+                     "export": provenance.file_record(export_dir(rd) / CSV_NAME)})
+    labels = unique_labels(labels or [short_label(r["run_name"]) for r in runs])
+    for r, lab, res in zip(runs, labels, sims):
+        r["label"] = lab
+        t = comparison_table(exp, res)
+        res["table"] = t
+        tables.append(t.assign(run=lab, run_name=r["run_name"]))
+        (out / "runs" / r["run_name"] / "comparison_table.csv").parent.mkdir(parents=True, exist_ok=True)
+        t.to_csv(out / "runs" / r["run_name"] / "comparison_table.csv", index=False)
+    exp["key_values"] = key_values_of(tables[0], "sem") if tables else {}
+    for res in sims:
+        res["key_values"] = key_values_of(res["table"], "sim")
+    if tables:
+        pd.concat(tables, ignore_index=True).to_csv(out / "comparison_table.csv", index=False)
+    record = provenance.manifest(inputs=[r["export"] for r in runs], settings=exp["settings"].as_dict(), mode=MODE,
+                                 reference_version=man["version"], reference_inputs=man["inputs"],
+                                 reference_commit=man["qtft_em_commit"], runs=runs)
+    provenance.write_manifest(out / "comparison.json", record)
+    sel = exp["selection"]
+    notes = [f"Reference {man['version']} ({MODE}): {exp['label']}, {len(exp['F'])} FOVs of {exp['F'].unit.nunique()} "
+             f"cells; FOV filter {'; '.join(sel['filters']) or 'none'}.",
+             "Runs: " + "; ".join(f"{r['label']} = {r['run_name']} (t = {r['time_s']:g} s, {r['n_fovs_pass_filter']} "
+                                   f"of {r['n_sections']} virtual FOVs pass the filter)" for r in runs),
+             "Virtual sections 70 nm (x, y, z), one SEM-sized FOV each; projected Qt closer than the minimum distance "
+             "merged; the same metrics, random reference and FOV filter as the SEM.",
+             "95 % intervals: SEM cells resampled, simulation blocks of 8 sections resampled (one simulated sample)."]
+    ds = datasets((exp["label"], exp), list(zip(labels, sims)))
+    save_panels(FIGURES, ds, out / "figures")
+    make_report(out / "report.pdf", title or "neuronal SEM vs simulation", notes, FIGURES, ds, key_rows(exp),
+                png_dir=out / "report_pages")
+    return out
+
+
+def dataset_key_values(d: dict) -> dict:
+    """Medians of one dataset (as the comparison table): FOV measures, agglomerate sizes and shapes, Qt measures and
+    the size-R_g slope D (fit with a fresh random stream: equal to the SEM side of the comparison table)."""
+    s = d["settings"].sem
+    sh = d["CL"][d["CL"].used_for_shape.astype(bool)]
+    kv = {f"FOV|{c}": float(d["F"][c].median()) for c in TABLE_FOV_METRICS}
+    for col, sub in TABLE_CLUSTER_METRICS:
+        v = (d["CL"] if sub == "all" else sh)[col].replace(np.inf, np.nan)
+        kv[f"{'cluster' if sub == 'all' else 'cluster (shape)'}|{col}"] = float(v.median())
+    kv |= {f"Qt|{c}": float(d["Q"][c].median()) for c in ("nn_nm", "diam_nm")}
+    kv["fit|size-Rg slope D"] = m2.fractal_fit(sh, s, np.random.default_rng(s.seed), unit="unit")["df"]
+    return kv
+
+
+def reference_figures(version: str | None = None) -> Path:
+    """The SEM figure set and report.pdf of the reference alone, in reference/<version>/."""
+    from ..datasets import datasets
+    from ..figures.sem import FIGURES, key_rows
+    from ..report import make_report, save_panels
+    ref = reference_dir(version)
+    man = provenance.read_manifest(ref / "manifest.json")
+    exp = load_reference_dataset(version)
+    exp["key_values"] = dataset_key_values(exp)
+    sel = exp["selection"]
+    notes = [f"Reference {man['version']} ({MODE}), built {man['created']}, qtft_em {man['qtft_em_commit']}.",
+             f"Selection {man['settings']['selection']}: {exp['label']}, {len(exp['F'])} FOVs of "
+             f"{exp['F'].unit.nunique()} cells; FOV filter {'; '.join(sel['filters']) or 'none'}.",
+             "Agglomerates: linked groups, centres <= 75 nm apart, >= 5 Qt; overlapping FOVs counted once.",
+             "95 % intervals: cells resampled."]
+    ds = datasets((exp["label"], exp))
+    save_panels(FIGURES, ds, ref / "figures")
+    return make_report(ref / "report.pdf", "neuronal SEM reference", notes, FIGURES, ds, key_rows(exp),
+                       png_dir=ref / "report_pages")

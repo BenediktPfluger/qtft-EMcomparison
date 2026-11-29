@@ -9,6 +9,7 @@ qtft-EMcomparison/
 │   ├── volumes.py             virtual FIB-SEM volumes: windows of the experiment's size in the simulation box
 │   ├── metrics_3d.py          3D metrics (sizes, NN, gyration, packing, D_f, g(r), within-radius curves)
 │   ├── metrics_2d.py          2D SEM metrics per FOV and agglomerate, random reference, statistics (from 02a)
+│   ├── sectioning.py          virtual SEM sections of a simulated box (from 03a)
 │   ├── statistics.py          bootstrap over agglomerates or replicas, replica spread
 │   ├── provenance.py          md5, git commit, manifest.json
 │   ├── datasets.py            Dataset (label, result, experiment / simulation, colour)
@@ -17,13 +18,15 @@ qtft-EMcomparison/
 │   ├── viewer.py              napari 2D viewer, raw / segmentation toggle (extra [viewer])
 │   ├── video.py               mp4: raw on top, segmentation below, through z
 │   ├── figures/fibsem.py      the FIB-SEM figure set and the key values of the report cover
+│   ├── figures/sem.py         the SEM figure set (from 04a) and the key values of its report cover
 │   └── modes/
 │       ├── fibsem.py          FIB-SEM analysis (both FIB-SEM modes), a simulation run processed like it, save / load, figures
 │       ├── fibsem_mode.py     what both FIB-SEM modes share: settings, build_reference, reference_figures, volumes
 │       │                      for viewer and video, compare_runs (1…n runs against a reference)
 │       ├── hek_fibsem.py      HEK: settings, segmentation of the binary mask (cached)
 │       ├── neuron_fibsem.py   neuron: settings, r9 instance mask + P(correct), P filter
-│       └── neuron_sem.py      SEM reference from a FOV selection of 03a (former 02a)
+│       └── neuron_sem.py      SEM reference from a FOV selection of 03a (former 02a), reference report, runs cut
+│                              into virtual sections, comparison table, compare_runs (former 04a)
 ├── notebooks/
 │   ├── 01_hek_fibsem.ipynb    HEK reference, figures and report, napari viewer, video
 │   ├── 02_neuron_fibsem.ipynb neuron references (all, P ≥ 0.5, P ≥ 0.8), handover check, napari viewer, video
@@ -86,5 +89,15 @@ Legend labels: the start of the run name (`Qt15_Ft60_L5000`, plus `anch5nm`); la
 | `reference/<version>/fractal_dimension.csv` | size–R_g fit per round and condition | `neuron_sem.build_reference()` | no |
 | `reference/<version>/curves/` | `fov_arrays.npz` (per-FOV NN histograms, g(r), sweeps, observed and random), per-cell NN cumulative, g(r), linking sweep (CSV) | `neuron_sem.build_reference()` | no |
 | `reference/<version>/key_values.json`, `manifest.json` | headline numbers; inputs (md5), settings incl. the minimum distance, the selection record, commit | `neuron_sem.build_reference()` | no |
+| `reference/<version>/figures/`, `report.pdf`, `report_pages/` | the SEM figure set of the reference alone | `neuron_sem.reference_figures()` | no |
 
 Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
+
+### SEM comparison (`neuron_sem.compare_runs(run_dirs, out_dir)`)
+
+| Path in `out_dir` | Content |
+|---|---|
+| `comparison.json` | reference version, inputs and commit; every run with its sections (pixel size, merge distance, shape diameter, number of virtual FOVs, passing the filter), export md5 and label; settings; date and commit |
+| `comparison_table.csv` | the comparison table of every run (column `run`): SEM median and 95 % interval (FOVs and cells), simulation median and interval, difference, KS D, Wasserstein |
+| `runs/<run name>/` | `fov_metrics.csv` (every virtual FOV), `detections.csv`, `qt_in_fovs.csv` (every Qt with its true 3D cluster), `cluster_metrics.csv`, `comparison_table.csv` |
+| `figures/<name>/`, `report.pdf`, `report_pages/` | the SEM figure set with the reference and all runs; run legend in `figures/legend/` |

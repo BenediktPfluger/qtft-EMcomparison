@@ -16,7 +16,7 @@ and never imports qtft.
 Status: under construction. Working: the HEK and neuronal FIB-SEM references (`notebooks/01_hek_fibsem.ipynb`,
 `02_neuron_fibsem.ipynb`) and the comparison of qtft runs with them (`hek_fibsem.compare_runs`,
 `neuron_fibsem.compare_runs`); the neuronal SEM reference (`03b_neuron_sem_reference.ipynb`, from the selection of the
-Colab notebook `03a`).
+Colab notebook `03a`) and the comparison of runs with it in virtual sections (`neuron_sem.compare_runs`).
 
 ## Layout
 
