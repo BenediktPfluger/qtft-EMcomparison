@@ -20,8 +20,11 @@ class Dataset:
         return self.kind == "experiment"
 
 
-def datasets(experiment: tuple[str, dict] | None = None, simulations=()) -> list[Dataset]:
-    """[experiment, run 1, run 2, …] with their colours; simulations = [(label, result), …]."""
+def datasets(experiment: tuple[str, dict] | None = None, simulations=(), colors=None) -> list[Dataset]:
+    """[experiment, run 1, run 2, …] with their colours; simulations = [(label, result), …]; colors: one per run
+    (default: the run colours in order)."""
+    simulations = list(simulations)
+    colors = list(colors) if colors is not None else [run_color(i) for i in range(len(simulations))]
     out = [Dataset(experiment[0], experiment[1])] if experiment is not None else []
-    out += [Dataset(label, res, "simulation", run_color(i)) for i, (label, res) in enumerate(simulations)]
+    out += [Dataset(label, res, "simulation", c) for (label, res), c in zip(simulations, colors)]
     return out

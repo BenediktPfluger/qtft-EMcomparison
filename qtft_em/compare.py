@@ -24,6 +24,7 @@ import numpy as np
 import pandas as pd
 
 from . import provenance
+from . import runs as rr
 from .datasets import Dataset
 from .modes import hek_fibsem, neuron_fibsem, neuron_sem
 
@@ -50,12 +51,13 @@ def modes_for(run_dir) -> tuple[list[str], dict]:
                       f"{p.get('boundary')})"}
 
 
-def _run_mode(mode, run_dirs, out, labels, version):
+def _run_mode(mode, run_dirs, out, labels, colors, version):
+    kw = dict(labels=labels, version=version, return_datasets=True, colors=colors)
     if mode == "hek_fibsem":
-        return hek_fibsem.HEK.compare_runs(run_dirs, out, labels, version, return_datasets=True)
+        return hek_fibsem.HEK.compare_runs(run_dirs, out, **kw)
     if mode == "neuron_fibsem":
-        return neuron_fibsem.NEURON.compare_runs(run_dirs, out, labels, version, return_datasets=True)
-    return neuron_sem.compare_runs(run_dirs, out, labels, version, return_datasets=True)
+        return neuron_fibsem.NEURON.compare_runs(run_dirs, out, **kw)
+    return neuron_sem.compare_runs(run_dirs, out, **kw)
 
 
 def compare_runs(run_dirs, out_dir, modes="all", references: dict | None = None, labels=None) -> Path:
@@ -71,6 +73,7 @@ def compare_runs(run_dirs, out_dir, modes="all", references: dict | None = None,
         if m not in MODES:
             raise ValueError(f"unknown mode {m!r}; modes: {MODES}")
     out = Path(out_dir)
+    labels, colors = rr.labels_and_colors(run_dirs, labels)        # once: the same in every mode
     plan, left_out = {}, {}
     for rd in run_dirs:
         possible, why = modes_for(rd)
@@ -86,9 +89,10 @@ def compare_runs(run_dirs, out_dir, modes="all", references: dict | None = None,
     results = {}
     for m in MODES:
         if m in plan:
-            lab = None if labels is None else [labels[run_dirs.index(r)] for r in plan[m]]
-            results[m] = _run_mode(m, plan[m], out / m, lab, references.get(m))
-    _summary(results, out)
+            idx = [run_dirs.index(r) for r in plan[m]]
+            results[m] = _run_mode(m, plan[m], out / m, [labels[i] for i in idx], [colors[i] for i in idx],
+                                   references.get(m))
+    _summary(results, out, labels, colors)
     record = provenance.manifest(
         inputs=[], settings={"modes": modes, "references": references}, runs=[str(r) for r in run_dirs],
         modes_used={m: [r.name for r in plan[m]] for m in plan}, left_out=left_out,
@@ -135,20 +139,20 @@ def _bound(func, ds):
     return draw
 
 
-def _summary(results: dict, out: Path) -> None:
+def _summary(results: dict, out: Path, labels: list, colors: list) -> None:
     """summary.csv (key numbers of every mode: experiment and every run) and summary.pdf (cover with them, then for
     every mode: share of Qt in agglomerates, nearest neighbours, R_g against agglomerate size on linear axes)."""
     from .figures import fibsem as ff, sem as fs
     from .report import make_report
-    rows, run_labels = [], []
+    rows = []
     for m, (_, ds) in results.items():
         for key, label, _ in SUMMARY_ROWS["neuron_sem" if m == "neuron_sem" else "fibsem"]:
-            row = {"mode": m, "measure": label, "key": key, "experiment": ds[0].res["key_values"].get(key)}
+            what = fs.over(key) if m == "neuron_sem" else ""
+            row = {"mode": m, "measure": label + what, "key": key, "experiment": ds[0].res["key_values"].get(key)}
             for d in ds[1:]:
                 row[d.label] = d.res["key_values"].get(key)
-                if d.label not in run_labels:
-                    run_labels.append(d.label)
             rows.append(row)
+    run_labels = [lab for lab in labels if any(lab in r for r in rows)]       # in run order
     table = pd.DataFrame(rows)
     table.to_csv(out / "summary.csv", index=False)
 
@@ -163,9 +167,7 @@ def _summary(results: dict, out: Path) -> None:
         exp_kv[k] = r["experiment"]
         for lab in run_labels:
             run_kv[lab][k] = r.get(lab)
-    colours = {}
-    for _, ds in results.values():
-        colours.update({d.label: d.color for d in ds[1:]})
+    colours = dict(zip(labels, colors))
     cover = [Dataset("experiment", {"key_values": exp_kv})] + [
         Dataset(lab, {"key_values": run_kv[lab]}, "simulation", colours[lab]) for lab in run_labels]
 

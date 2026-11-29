@@ -107,7 +107,9 @@ The true bond clusters of the export are not used for the comparison (they are k
 ## 2D SEM (`qtft_em.metrics_2d`, `modes.neuron_sem`)
 
 Ported from notebook 02a (and its module semmetrics.py) without changing what they compute; the settings are one
-`SemSettings` object, random numbers come from generators passed in.
+`SemSettings` object, random numbers come from generators passed in. The 2D agglomerates use the same linked-groups
+core as 3D (`agglomerates.component_labels`; equally large agglomerates numbered by their first Qt); the intervals and
+tests are in `statistics.py`.
 
 | Step | Definition |
 |---|---|

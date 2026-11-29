@@ -10,7 +10,8 @@ import pytest
 matplotlib.use("Agg")
 
 from qtft_em import REPO_ROOT  # noqa: E402
-from qtft_em.modes.fibsem import AgglomerateRule, FibsemSettings, process_run  # noqa: E402
+from qtft_em.modes.fibsem import FibsemSettings, process_run  # noqa: E402
+from qtft_em.modes.fibsem_mode import FibsemModeSettings  # noqa: E402
 from qtft_em.simulation import read_run  # noqa: E402
 from qtft_em.volumes import cut_window, random_offset, window_size  # noqa: E402
 
@@ -75,15 +76,15 @@ def test_process_run_box_and_volume(tmp_path):
     run = write_export(tmp_path / "r", {"rep_01": np.vstack([across, small, lone]),
                                          "rep_02": np.vstack([across, small, lone]) + [0, 0, 500]})
     sim = read_run(run)
-    rule = AgglomerateRule(75.0, 5, None)
-    box = process_run(sim, [L, L, L], rule, SETTINGS, variant="box")
+    rule = FibsemModeSettings(split_min_qt=None, fibsem=SETTINGS)
+    box = process_run(sim, [L, L, L], rule, variant="box")
     kv = box["key_values"]
     assert kv["n_qt"] == 24 and kv["n_agglomerates"] == 2 and kv["largest_agglomerate_qt"] == 8
     assert kv["frac_agglomerated"] == pytest.approx(16 / 24) and kv["frac_isolated"] == pytest.approx(2 / 24)
     assert np.allclose(box["table"]["extent_x_nm"], 350.0)                        # put together across the face
     assert set(box["table"]["replica"]) == {"rep_01", "rep_02"}
     # window of the full box: the agglomerate across the face is cut in two (3 + 5), the 3-piece is too small
-    vol = process_run(sim, [L, L, L], rule, SETTINGS, variant="volume", seed=1)
+    vol = process_run(sim, [L, L, L], rule, variant="volume", seed=1)
     assert vol["key_values"]["simulation"]["volume_zyx_nm"] == [L, L, L]
     assert vol["key_values"]["n_qt"] == 24
     # border flag: a cage sphere (r = 27.5 nm) of the agglomerate reaches a face of its replica's window
@@ -92,9 +93,9 @@ def test_process_run_box_and_volume(tmp_path):
         rel = np.mod(sim.positions(rep)[:8] - off, L)
         assert row["touches_border"] == bool(((rel < 27.5) | (L - rel < 27.5)).any())
     # same seed, same result; another seed, other windows
-    again = process_run(sim, [L, L, L], rule, SETTINGS, variant="volume", seed=1)
+    again = process_run(sim, [L, L, L], rule, variant="volume", seed=1)
     assert again["key_values"] == vol["key_values"]
-    small_win = process_run(sim, [500, 500, 500], rule, SETTINGS, variant="volume", seed=2)
+    small_win = process_run(sim, [500, 500, 500], rule, variant="volume", seed=2)
     w = small_win["key_values"]["simulation"]
     assert w["volume_zyx_nm"] == [500, 500, 500] and set(w["windows"]) == {"rep_01", "rep_02"}
 

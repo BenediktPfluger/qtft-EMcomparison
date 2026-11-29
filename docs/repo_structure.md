@@ -8,14 +8,16 @@ qtft-EMcomparison/
 │   ├── simulation.py          read the qtft EM export of a run (SimRun)
 │   ├── volumes.py             virtual FIB-SEM volumes: windows of the experiment's size in the simulation box
 │   ├── metrics_3d.py          3D metrics (sizes, NN, gyration, packing, D_f, g(r), within-radius curves)
-│   ├── metrics_2d.py          2D SEM metrics per FOV and agglomerate, random reference, statistics (from 02a)
+│   ├── metrics_2d.py          2D SEM metrics per FOV and agglomerate, random reference (from 02a)
 │   ├── sectioning.py          virtual SEM sections of a simulated box (from 03a)
-│   ├── statistics.py          bootstrap over agglomerates or replicas, replica spread
+│   ├── statistics.py          all errors and tests: bootstrap over agglomerates, replicas, cells or blocks, replica
+│   │                          spread, median intervals, comparisons (02a, 04a)
 │   ├── provenance.py          md5, git commit, manifest.json
 │   ├── datasets.py            Dataset (label, result, experiment / simulation, colour)
 │   ├── style.py               Nature figure style, panels, saving
 │   ├── report.py              panels to files, report.pdf
 │   ├── compare.py             compare(run) / compare_runs(runs): all modes of a run, summary across modes
+│   ├── runs.py                runs of a comparison: labels and colours (once for all modes), records, comparison.json
 │   ├── viewer.py              napari 2D viewer, raw / segmentation toggle (extra [viewer])
 │   ├── video.py               mp4: raw on top, segmentation below, through z
 │   ├── figures/fibsem.py      the FIB-SEM figure set and the key values of the report cover
@@ -45,15 +47,18 @@ qtft-EMcomparison/
 | Path | Content | Written by | In git |
 |---|---|---|---|
 | `raw/` | experimental input data | copied by hand | no |
-| `segmentation/cage_labels.tif` | uint16 cage label volume (HEK; the neuron uses its r9 mask) | `hek_fibsem.segment()` | no |
-| `segmentation/cages.csv` | one row per cage: label, centroid (voxel, nm), voxels, volume, equivalent diameter (neuron: + `p_correct`, `main_reason`) | `segment()` of the mode | no |
-| `segmentation/segmentation.json` | inputs (path, size, md5), settings, counts, commit; the cache is reused while inputs and settings match | `segment()` of the mode | no |
+| `segmentation/mask-<version>_<md5>/cage_labels.tif` | uint16 cage label volume of one mask (HEK; one folder per mask version and first 8 md5 digits of the mask file; the neuron uses its r9 mask) | `hek_fibsem.segment()` | no |
+| `segmentation/[mask-…/]cages.csv` | one row per cage: label, centroid (voxel, nm), voxels, volume, equivalent diameter (neuron: + `p_correct`, `main_reason`) | `segment()` of the mode | no |
+| `segmentation/[mask-…/]segmentation.json` | inputs (path, size, md5), settings, counts, commit; the cache is reused while inputs and settings match | `segment()` of the mode | no |
 | `reference/<version>/manifest.json` | inputs with md5, all settings, segmentation counts, volume shape, date, commit | `build_reference()` | no |
 | `reference/<version>/cages.csv` | cage table + `included` (selection, e.g. P filter) and, for included cages, `component`, `component_size`, `agglomerate`, `agglomerated`, `isolated` | `build_reference()` | no |
 | `reference/<version>/agglomerates.csv` | one row per agglomerate: size, centre, extent, NN, R_g, κ², axis ratios, eigenvalues (centres and voxels), packing, `touches_border` | `build_reference()` | no |
 | `reference/<version>/size_distribution.csv` | agglomerates per size | `build_reference()` | no |
 | `reference/<version>/fractal_dimensions.csv` | D_f, d_n, d_m with errors, error method, fit window | `build_reference()` | no |
 | `reference/<version>/key_values.json` | headline numbers | `build_reference()` | no |
+
+The `manifest.json` of a FIB-SEM reference also records `labels_file`, the cage label volume it was built from
+(viewer and video use it).
 | `reference/<version>/curves/*.csv` | NN distances (all Qt, inside agglomerates), g(r), neighbours and volume within radius with local slope and fit window | `build_reference()` | no |
 | `reference/<version>/figures/<name>/` | every figure as a 45 × 40 mm panel (PDF, SVG, PNG) | `reference_figures()` | no |
 | `reference/<version>/report.pdf` | cover with key values, all figures with captions | `reference_figures()` | no |
@@ -90,7 +95,7 @@ Legend labels: the start of the run name (`Qt15_Ft60_L5000`, plus `anch5nm`); la
 | `reference/<version>/summary.csv` | median per measure, condition and round with 95 % interval | `neuron_sem.build_reference()` | no |
 | `reference/<version>/fractal_dimension.csv` | size–R_g fit per round and condition | `neuron_sem.build_reference()` | no |
 | `reference/<version>/curves/` | `fov_arrays.npz` (per-FOV NN histograms, g(r), sweeps, observed and random), per-cell NN cumulative, g(r), linking sweep (CSV) | `neuron_sem.build_reference()` | no |
-| `reference/<version>/key_values.json`, `manifest.json` | headline numbers; inputs (md5), settings incl. the minimum distance, the selection record, commit | `neuron_sem.build_reference()` | no |
+| `reference/<version>/key_values.json`, `manifest.json` | numbers of the fields and cells, and every measure as `<measure>_median_over_cells` with `_ci_lo_over_cells` / `_ci_hi_over_cells` (median over cells, 95 % interval from resampling cells; the comparison table holds medians over FOVs, Qt or agglomerates, the cover of a report says which); inputs (md5), settings incl. the minimum distance, the selection record, commit | `neuron_sem.build_reference()` | no |
 | `reference/<version>/figures/`, `report.pdf`, `report_pages/` | the SEM figure set of the reference alone | `neuron_sem.reference_figures()` | no |
 
 Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.

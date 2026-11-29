@@ -26,6 +26,7 @@ from scipy.spatial import cKDTree
 
 from .. import DATA_DIR, provenance
 from .. import metrics_2d as m2
+from .. import statistics as st
 
 MODE = "neuron_sem"
 MODE_DIR = DATA_DIR / MODE
@@ -298,10 +299,10 @@ def statistics(C, s: m2.SemSettings):
             for cond in conds:
                 v = Cr.loc[Cr.condition == cond, met].astype(float).to_numpy()
                 if met == "responder":
-                    lo, hi = m2.wilson(int(v.sum()), len(v))
+                    lo, hi = st.wilson(int(v.sum()), len(v))
                     est = v.mean() if len(v) else np.nan
                 else:
-                    lo, hi = m2.boot_median_ci(v, s, m2.rng_for(s.seed, rd, met, cond))
+                    lo, hi = st.boot_median_ci(v, s, st.rng_for(s.seed, rd, met, cond))
                     est = np.median(v) if len(v) else np.nan
                 summ.append(dict(round=rd, metric=met, condition=cond, n_cells=len(v), estimate=est, ci_lo=lo,
                                  ci_hi=hi, estimate_type="share of cells" if met == "responder" else "median"))
@@ -310,14 +311,14 @@ def statistics(C, s: m2.SemSettings):
                 arm = Cr.loc[Cr.condition == cond, met].astype(float).to_numpy()
                 if len(ref) and len(arm):
                     comp.append(dict(round=rd, metric=met, condition=cond, reference=REFERENCE_CONDITION,
-                                     **m2.compare(arm, ref, s, m2.rng_for(s.seed, rd, met, cond, REFERENCE_CONDITION))))
+                                     **st.compare(arm, ref, s, st.rng_for(s.seed, rd, met, cond, REFERENCE_CONDITION))))
     S = pd.DataFrame(summ)
     K = pd.DataFrame(comp, columns=["round", "metric", "condition", "reference", "n_arm", "n_ref", "median_diff", "auc",
                                     "diff_lo", "diff_hi", "auc_lo", "auc_hi", "p"])
     K["p_holm_round"] = np.nan
     for rd in rounds:
         m = (K["round"] == rd) & K.metric.isin(PRIMARY_METRICS)
-        K.loc[m, "p_holm_round"] = m2.holm(K.loc[m, "p"])
+        K.loc[m, "p_holm_round"] = st.holm(K.loc[m, "p"])
     return S, K
 
 
@@ -380,7 +381,7 @@ def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite
     fits = []
     fit_cl = CL[CL.used_for_shape & CL.cell_id.isin(C.cell_id)]           # as 02a: not touching the border
     for (rd, cond), d in fit_cl.groupby(["round", "condition"]):
-        fit = m2.fractal_fit(d, s, m2.rng_for(s.seed, "fractal", rd, cond))
+        fit = m2.fractal_fit(d, s, st.rng_for(s.seed, "fractal", rd, cond))
         fits.append(dict(round=rd, condition=cond, **fit))
 
     out = reference_dir(settings.version)
@@ -400,12 +401,13 @@ def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite
     _write_curves(out / "curves", s, FOV, FM_image, gsweep, curves)
     key_values = {"n_fovs": int(len(FOV)), "n_cells_analysed": int(len(C)), "n_qt": int(FOV.n_qt.sum()),
                   "n_clusters": int(FOV.n_clusters.sum()), "d_min_nm": d_min,
-                  **{f"{r.metric}_median": r.estimate for r in S.itertuples() if r.metric != "responder"}}
+                  **{f"{r.metric}_{k}_over_cells": v for r in S.itertuples() if r.metric != "responder"
+                     for k, v in (("median", r.estimate), ("ci_lo", r.ci_lo), ("ci_hi", r.ci_hi))}}
     (out / "key_values.json").write_text(json.dumps(key_values, indent=2, default=float) + "\n")
     inputs = [provenance.file_record(selection_dir(settings.selection) / f, MODE_DIR) for f in SELECTION_FILES
               if (selection_dir(settings.selection) / f).exists()]
-    st = NeuronSemSettings(settings.selection, s)
-    man = provenance.manifest(inputs=inputs, settings=st.as_dict(), mode=MODE, version=settings.version,
+    used = NeuronSemSettings(settings.selection, s)                 # incl. the minimum distance of this selection
+    man = provenance.manifest(inputs=inputs, settings=used.as_dict(), mode=MODE, version=settings.version,
                               selection=SEL, seconds=round(time.time() - t0, 1))
     provenance.write_manifest(out / "manifest.json", man)
     if figures:
@@ -462,7 +464,7 @@ def load_reference_dataset(version: str | None = None) -> dict:
     """The SEM reference as a dataset for the figures and the comparison (as 04a reads 02a): FOVs and agglomerates
     of the analysed cells (unit = cell), counted Qt, per-cell values, per-FOV arrays of each image."""
     ref = reference_dir(version)
-    st = settings_of(version)
+    ref_settings = settings_of(version)
     C = pd.read_csv(ref / "cell_metrics.csv")
     F = pd.read_csv(ref / "fov_metrics.csv")
     F = _add_fov_ratios(F[F.cell_id.isin(C.cell_id)].copy())
@@ -477,9 +479,9 @@ def load_reference_dataset(version: str | None = None) -> dict:
     pos = {k: i for i, k in enumerate(arr["keys"])}
     rows = [pos[k] for k in F.key]
     fov_arrays = {n: arr[n][rows] for n in ARRAYS}
-    sel = json.loads((selection_dir(st.selection) / "selection.json").read_text())
+    sel = json.loads((selection_dir(ref_settings.selection) / "selection.json").read_text())
     return dict(kind="sem", F=F.reset_index(drop=True), C=C, CL=CL, Q=P[["unit", "nn_nm", "diam_nm"]], arrays=fov_arrays,
-                settings=st, selection=sel, label=f"SEM {', '.join(sel['conditions'])} {', '.join(sel['rounds'])}")
+                settings=ref_settings, selection=sel, label=f"SEM {', '.join(sel['conditions'])} {', '.join(sel['rounds'])}")
 
 
 def process_run(sim, version: str | None = None, section_settings=None) -> dict:
@@ -490,12 +492,12 @@ def process_run(sim, version: str | None = None, section_settings=None) -> dict:
     if not sim.periodic:
         raise NotImplementedError("virtual sections need a periodic box")
     ss = section_settings or sc.SectionSettings()
-    st = settings_of(version)
-    s = st.sem
+    ref_settings = settings_of(version)
+    s = ref_settings.sem
     ref = reference_dir(version)
     F_SEM = pd.read_csv(ref / "fov_metrics.csv")
     P = pd.read_csv(ref / "particle_metrics.csv")
-    sel = json.loads((selection_dir(st.selection) / "selection.json").read_text())
+    sel = json.loads((selection_dir(ref_settings.selection) / "selection.json").read_text())
     px = float(F_SEM.px_nm.median()) if ss.px == "median" else float(ss.px)
     W, H = s.image_width_px * px, s.data_bar_row * px
     merge = s.d_min_nm if ss.merge == "d_min" else (None if ss.merge is None else float(ss.merge))
@@ -515,22 +517,8 @@ def process_run(sim, version: str | None = None, section_settings=None) -> dict:
                 shape_diameter_nm=shape_d, n_sections=int(len(FOV)), n_fovs_pass_filter=int(len(F)),
                 sections=ss.as_dict(), qt_per_um3=sim.params.get("qt_per_um3"),
                 effective_thickness_nm=ss.effective_thickness)
-    return dict(kind="sim", F=F, C=None, CL=CLs, Q=Q[["unit", "nn_nm", "diam_nm"]], arrays=arrays, settings=st,
+    return dict(kind="sim", F=F, C=None, CL=CLs, Q=Q[["unit", "nn_nm", "diam_nm"]], arrays=arrays, settings=ref_settings,
                 info=info, tables=dict(fov_metrics=FOV, detections=DET, qt_in_fovs=QT, cluster_metrics=CL))
-
-
-def unit_ci(values, units, s: m2.SemSettings, stat=np.median, B=2000, seed=0):
-    """95 % interval of `stat` when whole units (cells, blocks of sections) are resampled (04a)."""
-    v, u = np.asarray(values, float), np.asarray(units)
-    ok = ~np.isnan(v)
-    v, u = v[ok], u[ok]
-    uu = np.unique(u)
-    if len(uu) < s.min_cells_for_stats:
-        return np.nan, np.nan
-    idx = {k: np.flatnonzero(u == k) for k in uu}
-    rng = np.random.default_rng(seed)
-    bs = [stat(v[np.concatenate([idx[k] for k in rng.choice(uu, len(uu))])]) for _ in range(B)]
-    return tuple(np.percentile(bs, [2.5, 97.5]))
 
 
 def _dist(a, b):
@@ -560,9 +548,9 @@ def comparison_table(exp: dict, run: dict) -> pd.DataFrame:
     F_SEM, F_SIM, C = exp["F"], run["F"], exp["C"]
     rows = []
     for col in TABLE_FOV_METRICS:
-        s_lo, s_hi = unit_ci(F_SEM[col], F_SEM.unit, s)
-        c_lo, c_hi = m2.boot_median_ci(C[col], s, m2.rng_for(s.seed, "04a", col))
-        m_lo, m_hi = unit_ci(F_SIM[col], F_SIM.unit, s)
+        s_lo, s_hi = st.unit_ci(F_SEM[col], F_SEM.unit, s)
+        c_lo, c_hi = st.boot_median_ci(C[col], s, st.rng_for(s.seed, "04a", col))
+        m_lo, m_hi = st.unit_ci(F_SIM[col], F_SIM.unit, s)
         rows.append(dict(level="FOV", metric=col, sem_n=len(F_SEM), sem_median=F_SEM[col].median(), sem_ci_lo=s_lo,
                          sem_ci_hi=s_hi, sem_cells_n=len(C), sem_cells_median=C[col].median(), sem_cells_ci_lo=c_lo,
                          sem_cells_ci_hi=c_hi, sim_n=len(F_SIM), sim_median=F_SIM[col].median(), sim_ci_lo=m_lo,
@@ -572,15 +560,15 @@ def comparison_table(exp: dict, run: dict) -> pd.DataFrame:
     for col, sub in TABLE_CLUSTER_METRICS:
         a, b = (exp["CL"], run["CL"]) if sub == "all" else (sh(exp), sh(run))
         va, vb = a[col].replace(np.inf, np.nan), b[col].replace(np.inf, np.nan)
-        s_lo, s_hi = unit_ci(va, a.unit, s)
-        m_lo, m_hi = unit_ci(vb, b.unit, s)
+        s_lo, s_hi = st.unit_ci(va, a.unit, s)
+        m_lo, m_hi = st.unit_ci(vb, b.unit, s)
         rows.append(dict(level="cluster" if sub == "all" else "cluster (shape)", metric=col, sem_n=len(a),
                          sem_median=va.median(), sem_ci_lo=s_lo, sem_ci_hi=s_hi, sim_n=len(b), sim_median=vb.median(),
                          sim_ci_lo=m_lo, sim_ci_hi=m_hi, diff_sim_minus_sem=vb.median() - va.median(), **_dist(va, vb)))
     for col in ("nn_nm", "diam_nm"):
         a, b = exp["Q"][col], run["Q"][col]
-        s_lo, s_hi = unit_ci(a, exp["Q"].unit, s)
-        m_lo, m_hi = unit_ci(b, run["Q"].unit, s)
+        s_lo, s_hi = st.unit_ci(a, exp["Q"].unit, s)
+        m_lo, m_hi = st.unit_ci(b, run["Q"].unit, s)
         rows.append(dict(level="Qt", metric=col, sem_n=int(a.notna().sum()), sem_median=a.median(), sem_ci_lo=s_lo,
                          sem_ci_hi=s_hi, sim_n=int(b.notna().sum()), sim_median=b.median(), sim_ci_lo=m_lo,
                          sim_ci_hi=m_hi, diff_sim_minus_sem=b.median() - a.median(), **_dist(a, b)))
@@ -600,61 +588,51 @@ def key_values_of(table: pd.DataFrame, side: str) -> dict:
 
 
 def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, section_settings=None,
-                 title: str | None = None, return_datasets: bool = False):
+                 title: str | None = None, return_datasets: bool = False, colors=None):
     """Compare one or several simulation runs with the SEM reference; returns out_dir.
 
     Every run is cut into virtual sections and analysed like the SEM (process_run); its tables go to
     out_dir/runs/<run name>/, one comparison table per run to out_dir/comparison_table.csv, the SEM figure set with
     the reference and all runs to out_dir/figures/ and report.pdf; comparison.json records the reference version and
-    its inputs, the runs and their exports (md5), the settings and the commit. return_datasets: return
-    (out_dir, datasets) for the summary across modes."""
+    its inputs, the runs and their exports (md5), the settings and the commit. labels / colors: one per run (default:
+    runs.labels_and_colors). return_datasets: return (out_dir, datasets) for the summary across modes."""
+    from .. import runs as rr
     from ..datasets import datasets
     from ..figures.sem import FIGURES, key_rows
     from ..report import make_report, save_panels
-    from ..simulation import CSV_NAME, export_dir, read_run
-    from .fibsem_mode import short_label, unique_labels
+    from ..simulation import read_run
     ref = reference_dir(version)
     man = provenance.read_manifest(ref / "manifest.json")
     exp = load_reference_dataset(version)
     out = Path(out_dir)
+    labels, colors = rr.labels_and_colors(run_dirs, labels, colors)
     sims, runs, tables = [], [], []
-    for rd in run_dirs:
+    for rd, lab in zip(run_dirs, labels):
         sim = read_run(rd)
         res = process_run(sim, version, section_settings)
         d = out / "runs" / sim.name
         d.mkdir(parents=True, exist_ok=True)
         for name, t in res["tables"].items():
             t.to_csv(d / f"{name}.csv", index=False)
-        sims.append(res)
-        runs.append({"run_name": sim.name, "run_dir": str(Path(rd).expanduser()), "step": sim.meta["step"],
-                     "time_s": sim.meta["time_s"], "n_replicas": len(sim.replicas), **res["info"],
-                     "export": provenance.file_record(export_dir(rd) / CSV_NAME)})
-    labels = unique_labels(labels or [short_label(r["run_name"]) for r in runs])
-    for r, lab, res in zip(runs, labels, sims):
-        r["label"] = lab
-        t = comparison_table(exp, res)
-        res["table"] = t
-        tables.append(t.assign(run=lab, run_name=r["run_name"]))
-        (out / "runs" / r["run_name"] / "comparison_table.csv").parent.mkdir(parents=True, exist_ok=True)
-        t.to_csv(out / "runs" / r["run_name"] / "comparison_table.csv", index=False)
-    exp["key_values"] = key_values_of(tables[0], "sem") if tables else {}
-    for res in sims:
+        res["table"] = comparison_table(exp, res)
+        res["table"].to_csv(d / "comparison_table.csv", index=False)
         res["key_values"] = key_values_of(res["table"], "sim")
+        tables.append(res["table"].assign(run=lab, run_name=sim.name))
+        sims.append(res)
+        runs.append(rr.run_record(rd, sim, lab, **res["info"]))
+    exp["key_values"] = key_values_of(tables[0], "sem") if tables else {}
     if tables:
         pd.concat(tables, ignore_index=True).to_csv(out / "comparison_table.csv", index=False)
-    record = provenance.manifest(inputs=[r["export"] for r in runs], settings=exp["settings"].as_dict(), mode=MODE,
-                                 reference_version=man["version"], reference_inputs=man["inputs"],
-                                 reference_commit=man["qtft_em_commit"], runs=runs)
-    provenance.write_manifest(out / "comparison.json", record)
+    rr.write_comparison(out, MODE, man, exp["settings"].as_dict(), runs)
     sel = exp["selection"]
     notes = [f"Reference {man['version']} ({MODE}): {exp['label']}, {len(exp['F'])} FOVs of {exp['F'].unit.nunique()} "
              f"cells; FOV filter {'; '.join(sel['filters']) or 'none'}.",
-             "Runs: " + "; ".join(f"{r['label']} = {r['run_name']} (t = {r['time_s']:g} s, {r['n_fovs_pass_filter']} "
-                                   f"of {r['n_sections']} virtual FOVs pass the filter)" for r in runs),
+             rr.runs_line(runs, lambda r: f", {r['n_fovs_pass_filter']} of {r['n_sections']} virtual FOVs pass the "
+                                          "filter"),
              "Virtual sections 70 nm (x, y, z), one SEM-sized FOV each; projected Qt closer than the minimum distance "
              "merged; the same metrics, random reference and FOV filter as the SEM.",
              "95 % intervals: SEM cells resampled, simulation blocks of 8 sections resampled (one simulated sample)."]
-    ds = datasets((exp["label"], exp), list(zip(labels, sims)))
+    ds = datasets((exp["label"], exp), list(zip(labels, sims)), colors)
     save_panels(FIGURES, ds, out / "figures")
     make_report(out / "report.pdf", title or "neuronal SEM vs simulation", notes, FIGURES, ds, key_rows(exp),
                 png_dir=out / "report_pages")

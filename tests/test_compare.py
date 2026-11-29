@@ -66,3 +66,42 @@ def test_compare_runs_all_modes(tmp_path):
         with pytest.raises(ValueError):
             compare_runs([small], tmp_path / "cmp3", modes=["neuron_sem"])        # nothing left to compare
     assert any("left out" in str(x.message) for x in w)
+
+
+def test_labels_and_colors():
+    from qtft_em.runs import labels_and_colors
+    from qtft_em.style import run_color
+    labels, colors = labels_and_colors(["/x/Qt15_Ft60_L5000_kon1", "/y/Qt15_Ft60_L5000_kon2", "/z/Qt20_Ft80_L4000_k"])
+    assert labels == ["Qt15_Ft60_L5000 (1)", "Qt15_Ft60_L5000 (2)", "Qt20_Ft80_L4000"]
+    assert colors == [run_color(0), run_color(1), run_color(2)]
+    with pytest.raises(ValueError):
+        labels_and_colors(["/a", "/b"], labels=["only one"])
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not all((r / "manifest.json").exists() for r in REFS), reason="references not built")
+def test_run_keeps_label_and_colour_when_left_out_elsewhere(tmp_path):
+    """A 4 µm run (no SEM) before a 5 µm run: the 5 µm run has the same label and colour in every mode and once in
+    the summary."""
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_simulation import write_export
+    rng = np.random.default_rng(2)
+    runs = []
+    for name, L in (("Qt15_Ft60_L4000_kon1", 4000.0), ("Qt15_Ft60_L5000_kon1", 5000.0)):
+        pts = np.vstack([c + rng.normal(0, 60, (25, 3)) for c in rng.random((12, 3)) * L]) % L
+        run = write_export(tmp_path / name, {"rep_01": pts}, box=L)
+        t = pd.read_csv(run / "em_export" / "qt_positions.csv")
+        t["cluster_size_qt"] = 1
+        t.to_csv(run / "em_export" / "qt_positions.csv", index=False)
+        write_params(run, 2.0, L)
+        runs.append(run)
+    out = compare_runs(runs, tmp_path / "cmp")
+    rec = json.loads((out / "comparison.json").read_text())
+    assert rec["modes_used"]["neuron_sem"] == [runs[1].name] and runs[0].name in rec["left_out"]
+    seen = {}
+    for m in ("hek_fibsem", "neuron_fibsem", "neuron_sem"):
+        for r in json.loads((out / m / "comparison.json").read_text())["runs"]:
+            seen.setdefault(r["run_name"], set()).add(r["label"])
+    assert seen == {runs[0].name: {"Qt15_Ft60_L4000"}, runs[1].name: {"Qt15_Ft60_L5000"}}
+    s = pd.read_csv(out / "summary.csv")
+    assert [c for c in s.columns if c.startswith("Qt15")] == ["Qt15_Ft60_L4000", "Qt15_Ft60_L5000"]

@@ -15,7 +15,7 @@ def test_versions_and_settings_roundtrip():
     assert [neu.NeuronSettings(p_min=p).version for p in neu.P_VARIANTS] == [
         "r9-all_link75nm-min5_split2800", "r9-p0.5_link75nm-min5_split2800", "r9-p0.8_link75nm-min5_split2800"]
     s = neu.NeuronSettings(p_min=0.5, split_min_qt=None)
-    assert s.version == "r9-p0.5_link75nm-min5" and s.rule.split_min_qt is None
+    assert s.version == "r9-p0.5_link75nm-min5" and s.split_min_qt is None
     back = neu.NeuronSettings.from_dict(json.loads(json.dumps(s.as_dict())))
     assert back == s
     h = hek.HekSettings()

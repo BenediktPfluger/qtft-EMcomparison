@@ -13,7 +13,8 @@ come from generators passed in (no module state).
 | `fov_metrics` | point_metrics of the image and the mean of N_RANDOM random placements of the same number of Qt |
 | `cluster_shape` | per agglomerate: R_g, max diameter, elongation, hull area, Qt area fraction, coordination, NN inside |
 | `fractal_fit` | slope of log n against log R_g with a resampled 95 % interval |
-| `boot_median_ci`, `compare`, `holm`, `wilson` | statistics of 02a |
+
+The statistics of 02a (intervals, comparisons) are in statistics.py.
 
 Positions in nm, (x, y) in the image frame. No file I/O, no matplotlib.
 """
@@ -21,17 +22,14 @@ Positions in nm, (x, y) in the image frame. No file I/O, no matplotlib.
 from __future__ import annotations
 
 import hashlib
-import math
-import zlib
 from dataclasses import asdict, dataclass
 
 import numpy as np
 import pandas as pd
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import ConvexHull, cKDTree
 from scipy.spatial.distance import pdist
-from scipy.stats import rankdata
+
+from .agglomerates import component_labels, pair_distances
 
 
 @dataclass(frozen=True)
@@ -96,27 +94,17 @@ class SemSettings:
 
 # ------------------------------------------------------------------------------------------------ agglomerates
 def link_pairs(xy, rmax):
-    """Index pairs within rmax and their distances."""
-    xy = np.asarray(xy, float)
-    if len(xy) < 2:
-        return np.zeros((0, 2), int), np.zeros(0)
-    pr = cKDTree(xy).query_pairs(rmax, output_type="ndarray")
-    d = np.hypot(*(xy[pr[:, 0]] - xy[pr[:, 1]]).T) if len(pr) else np.zeros(0)
-    return pr, d
+    """Index pairs within rmax and their distances (agglomerates.pair_distances)."""
+    return pair_distances(np.asarray(xy, float).reshape(-1, 2), rmax)
 
 
 def groups_from_pairs(n, pr, d, link, min_qt):
-    """Agglomerate label per point (-1 = not in one), numbered by decreasing size."""
+    """Agglomerate label per point in the 02a convention: -1 = not in one, 0, 1, ... by decreasing size (the linked
+    groups of agglomerates.component_labels; ties by the smallest member index)."""
     if n == 0:
         return np.zeros(0, int)
-    keep = d <= link
-    A = coo_matrix((np.ones(keep.sum()), (pr[keep, 0], pr[keep, 1])), shape=(n, n))
-    _, lab = connected_components(A, directed=False)
-    size = np.bincount(lab)
-    lab = np.where(size[lab] >= min_qt, lab, -1)
-    order = pd.Series(lab[lab >= 0]).value_counts().index
-    remap = {c: i for i, c in enumerate(order)}
-    return np.array([remap.get(c, -1) for c in lab])
+    comp, size = component_labels(n, pr, d, link)
+    return np.where(size >= min_qt, comp - 1, -1)
 
 
 def partition(labels) -> set:
@@ -354,75 +342,3 @@ def fractal_fit(d: pd.DataFrame, s: SemSettings, rng: np.random.Generator, unit:
                 sl.append(np.polyfit(x[ii], y[ii], 1)[0])
         out["df_lo"], out["df_hi"] = np.percentile(sl, [2.5, 97.5])
     return out
-
-
-# ------------------------------------------------------------------------------------------------ statistics
-def rng_for(seed: int, *parts) -> np.random.Generator:
-    """Own random stream per test (e.g. round, measure, condition)."""
-    return np.random.default_rng([seed, zlib.crc32("|".join(map(str, parts)).encode())])
-
-
-def boot_median_ci(v, s: SemSettings, rng: np.random.Generator, B=None):
-    """95 % interval of the median by resampling the values (NaN with fewer than min_cells_for_stats)."""
-    B = s.n_boot if B is None else B
-    v = np.asarray(v, float)
-    v = v[~np.isnan(v)]
-    if len(v) < s.min_cells_for_stats:
-        return np.nan, np.nan
-    m = np.median(v[rng.integers(0, len(v), (B, len(v)))], axis=1)
-    return tuple(np.percentile(m, [2.5, 97.5]))
-
-
-def auc(a, b):
-    """Probability that a value of a is larger than one of b (ties count 1/2)."""
-    return ((a[:, None] > b[None, :]).sum() + 0.5 * (a[:, None] == b[None, :]).sum()) / (len(a) * len(b))
-
-
-def compare(arm, ref, s: SemSettings, rng: np.random.Generator, B=None, P=None) -> dict:
-    """Median difference and AUC with resampled 95 % intervals, permutation p (Mann-Whitney U)."""
-    B = s.n_boot if B is None else B
-    P = s.n_perm if P is None else P
-    arm, ref = np.asarray(arm, float), np.asarray(ref, float)
-    arm, ref = arm[~np.isnan(arm)], ref[~np.isnan(ref)]
-    res = dict(n_arm=len(arm), n_ref=len(ref),
-               median_diff=np.median(arm) - np.median(ref) if len(arm) and len(ref) else np.nan,
-               auc=auc(arm, ref) if len(arm) and len(ref) else np.nan)
-    if min(len(arm), len(ref)) < s.min_cells_for_stats:
-        return {**res, "diff_lo": np.nan, "diff_hi": np.nan, "auc_lo": np.nan, "auc_hi": np.nan, "p": np.nan}
-    ia = rng.integers(0, len(arm), (B, len(arm)))
-    ir = rng.integers(0, len(ref), (B, len(ref)))
-    diffs = np.median(arm[ia], axis=1) - np.median(ref[ir], axis=1)
-    A, R = arm[ia], ref[ir]
-    aucs = ((A[:, :, None] > R[:, None, :]).sum((1, 2)) + 0.5 * (A[:, :, None] == R[:, None, :]).sum((1, 2))) / (
-        len(arm) * len(ref))
-    pooled = np.concatenate([arm, ref])
-    rk = rankdata(pooled)
-    na, nr = len(arm), len(ref)
-    u_obs = rk[:na].sum() - na * (na + 1) / 2
-    perm = np.argsort(rng.random((P, na + nr)), axis=1)[:, :na]
-    u_perm = rk[perm].sum(1) - na * (na + 1) / 2
-    p = (1 + (np.abs(u_perm - na * nr / 2) >= abs(u_obs - na * nr / 2) - 1e-9).sum()) / (P + 1)
-    return {**res, "diff_lo": np.percentile(diffs, 2.5), "diff_hi": np.percentile(diffs, 97.5),
-            "auc_lo": np.percentile(aucs, 2.5), "auc_hi": np.percentile(aucs, 97.5), "p": p}
-
-
-def holm(p):
-    p = np.asarray(p, float)
-    out = np.full(len(p), np.nan)
-    ok = ~np.isnan(p)
-    idx = np.flatnonzero(ok)[np.argsort(p[ok])]
-    m, run = len(idx), 0.0
-    for k, i in enumerate(idx):
-        run = max(run, min(1.0, (m - k) * p[i]))
-        out[i] = run
-    return out
-
-
-def wilson(k, n, z=1.96):
-    if n == 0:
-        return np.nan, np.nan
-    ph = k / n
-    den = 1 + z ** 2 / n
-    c = (ph + z ** 2 / (2 * n)) / den
-    h = z * math.sqrt(ph * (1 - ph) / n + z ** 2 / (4 * n ** 2)) / den
-    return c - h, c + h

@@ -9,6 +9,7 @@ import pytest
 
 from qtft_em import REPO_ROOT
 from qtft_em import metrics_2d as m2
+from qtft_em import statistics as st
 
 S = m2.SemSettings(d_min_nm=30.0, n_random=3, n_random_sweep=2, n_boot=200, n_perm=99)
 
@@ -68,12 +69,12 @@ def test_cluster_shape_line():
 
 def test_statistics():
     rng = np.random.default_rng(0)
-    lo, hi = m2.boot_median_ci(rng.normal(10, 1, 30), S, np.random.default_rng(1))
+    lo, hi = st.boot_median_ci(rng.normal(10, 1, 30), S, np.random.default_rng(1))
     assert lo < 10 < hi
-    res = m2.compare(rng.normal(2, 1, 20), rng.normal(0, 1, 20), S, np.random.default_rng(2))
+    res = st.compare(rng.normal(2, 1, 20), rng.normal(0, 1, 20), S, np.random.default_rng(2))
     assert res["median_diff"] > 1 and res["auc"] > 0.8 and res["p"] < 0.05
-    assert np.allclose(m2.holm([0.01, 0.04, np.nan]), [0.02, 0.04, np.nan], equal_nan=True)
-    assert all(np.isnan(m2.wilson(0, 0))) and m2.wilson(5, 10)[0] < 0.5 < m2.wilson(5, 10)[1]
+    assert np.allclose(st.holm([0.01, 0.04, np.nan]), [0.02, 0.04, np.nan], equal_nan=True)
+    assert all(np.isnan(st.wilson(0, 0))) and st.wilson(5, 10)[0] < 0.5 < st.wilson(5, 10)[1]
 
 
 LEG = REPO_ROOT / "legacy" / "neuron_sem" / "results" / "sel_Glutamate_R3_min1cluster_link75nm-min5" / "02_metrics" / \

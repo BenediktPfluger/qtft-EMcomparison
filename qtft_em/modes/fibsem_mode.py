@@ -23,8 +23,9 @@ from .. import metrics_3d as m3
 from .. import provenance, segmentation
 from ..agglomerates import LINK_NM, MIN_QT, SPLIT_MIN_QT, linked_groups, split_giants
 from ..datasets import datasets
-from ..simulation import CSV_NAME, export_dir, read_run
-from .fibsem import AgglomerateRule, FibsemSettings, analyse, load_result, process_run, save_result, write_figures
+from ..simulation import read_run
+from .. import runs as rr
+from .fibsem import FibsemSettings, analyse, load_result, process_run, save_result, write_figures
 
 
 @dataclass(frozen=True)
@@ -35,10 +36,6 @@ class FibsemModeSettings:
     min_qt: int = MIN_QT
     split_min_qt: int | None = SPLIT_MIN_QT                 # giant split (None = off)
     fibsem: FibsemSettings = field(default_factory=FibsemSettings)
-
-    @property
-    def rule(self) -> AgglomerateRule:
-        return AgglomerateRule(self.link_nm, self.min_qt, self.split_min_qt)
 
     @property
     def rule_tag(self) -> str:
@@ -63,19 +60,6 @@ class FibsemModeSettings:
         kw["voxel_nm"] = tuple(kw.get("voxel_nm", segmentation.VOXEL_NM))
         fs = FibsemSettings(**{k: tuple(v) if isinstance(v, list) else v for k, v in d["fibsem"].items()})
         return cls(**kw, fibsem=fs)
-
-
-def short_label(run_name: str) -> str:
-    """Legend label of a run: the parts before the rate constants (Qt…_Ft…_L…), plus the bond model if anchored."""
-    parts = run_name.split("_")
-    head = [x for x in parts[:3] if x[:2] in ("Qt", "Ft") or x[:1] == "L"]
-    return "_".join(head + [x for x in parts if x.startswith("anch")]) or run_name
-
-
-def unique_labels(labels) -> list[str]:
-    """Labels used more than once get (1), (2), ..."""
-    labels = list(labels)
-    return [f"{lab} ({labels[:i + 1].count(lab)})" if labels.count(lab) > 1 else lab for i, lab in enumerate(labels)]
 
 
 class FibsemMode:
@@ -158,7 +142,8 @@ class FibsemMode:
         all_cages.to_csv(out / "cages.csv", index=False)
         man = provenance.manifest(inputs=seg_info["inputs"], settings=settings.as_dict(), mode=self.name,
                                   version=settings.version, segmentation=seg_info["result"],
-                                  volume_shape_zyx=list(shape_zyx))
+                                  volume_shape_zyx=list(shape_zyx),
+                                  labels_file=str(self.labels_path(settings).relative_to(self.mode_dir)))
         provenance.write_manifest(out / "manifest.json", man)
         if figures:
             self.reference_figures(out)
@@ -181,9 +166,9 @@ class FibsemMode:
     def volumes(self, version: str | None = None, agglomerates: bool = True, excluded: bool = False) -> dict:
         """Volumes for the viewer and the video: raw image (memory-mapped), cage labels of the cages in the
         analysis and, if asked, their agglomerates (0 = not agglomerated) and the cages left out by the selection."""
-        settings = self.settings_of(version) if (self.reference_dir(version) / "manifest.json").exists() \
-            else self.settings_cls()
-        labels = tifffile.imread(self.labels_path(settings))
+        man = provenance.read_manifest(self.reference_dir(version) / "manifest.json")
+        settings = self.settings_cls.from_dict(man["settings"])
+        labels = tifffile.imread(self.mode_dir / man["labels_file"])     # the segmentation of this reference
         cages = pd.read_csv(self.reference_dir(version) / "cages.csv")
         inc = cages["included"].astype(bool).to_numpy()
         ids = cages["label"].to_numpy()
@@ -203,44 +188,36 @@ class FibsemMode:
 
     # ---------------------------------------------------------------- comparison with simulations
     def compare_runs(self, run_dirs, out_dir, labels=None, version: str | None = None, variant: str = "volume",
-                     seed: int = 0, title: str | None = None, return_datasets: bool = False):
+                     seed: int = 0, title: str | None = None, return_datasets: bool = False, colors=None):
         """Compare one or several simulation runs with the reference; returns out_dir.
 
         Every run is read from its EM export (qtft.em_export_run), processed like the experiment with the
         reference's settings (process_run: virtual FIB-SEM volume of the experiment's size by default) and written
         to out_dir/runs/<run name>/; the figures of the experiment and all runs go to out_dir/figures/ and
         report.pdf; comparison.json records the reference version, the runs and their exports (md5), the settings
-        and the commit. return_datasets: return (out_dir, datasets) for the summary across modes."""
+        and the commit. labels / colors: one per run (default: runs.labels_and_colors). return_datasets: return
+        (out_dir, datasets) for the summary across modes."""
         ref = self.reference_dir(version)
         settings = self.settings_of(version)
         man = provenance.read_manifest(ref / "manifest.json")
         exp = load_result(ref)
         vol = exp["key_values"]["volume_zyx_nm"]
         out = Path(out_dir)
+        labels, colors = rr.labels_and_colors(run_dirs, labels, colors)
         sims, runs = [], []
-        for rd in run_dirs:
+        for rd, lab in zip(run_dirs, labels):
             sim = read_run(rd)
-            res = process_run(sim, vol, settings.rule, settings.fibsem, variant, seed)
+            res = process_run(sim, vol, settings, variant, seed)
             save_result(res, out / "runs" / sim.name)
             sims.append(res)
-            runs.append({"run_name": sim.name, "run_dir": str(Path(rd).expanduser()), "step": sim.meta["step"],
-                         "time_s": sim.meta["time_s"], "n_replicas": len(sim.replicas),
-                         "export": provenance.file_record(export_dir(rd) / CSV_NAME)})
-        labels = unique_labels(labels or [short_label(r["run_name"]) for r in runs])
-        for r, lab in zip(runs, labels):
-            r["label"] = lab
-        record = provenance.manifest(
-            inputs=[r["export"] for r in runs], settings=settings.as_dict(), mode=self.name,
-            reference_version=man["version"], reference_inputs=man["inputs"], reference_commit=man["qtft_em_commit"],
-            variant=variant, seed=seed, runs=runs)
-        provenance.write_manifest(out / "comparison.json", record)
+            runs.append(rr.run_record(rd, sim, lab))
+        rr.write_comparison(out, self.name, man, settings.as_dict(), runs, variant=variant, seed=seed)
         notes = [f"Reference {man['version']} ({self.name}); simulation variant '{variant}' (seed {seed}).",
-                 "Runs: " + "; ".join(f"{r['label']} = {r['run_name']} (t = {r['time_s']:g} s, "
-                                       f"{r['n_replicas']} replica{'s' if r['n_replicas'] > 1 else ''})" for r in runs),
+                 rr.runs_line(runs),
                  "Simulation processed like the experiment: virtual FIB-SEM volume of the experiment's size (at most "
                  "the box), linked groups 75 nm, >= 5 Qt, giant split." if variant == "volume" else
                  "Simulation: whole periodic box, linked groups 75 nm, >= 5 Qt, giant split; percolating groups "
                  "excluded."]
-        ds = datasets((self.label, exp), list(zip(labels, sims)))
+        ds = datasets((self.label, exp), list(zip(labels, sims)), colors)
         write_figures(ds, out, title or f"{self.label} vs simulation", notes)
         return (out, ds) if return_datasets else out

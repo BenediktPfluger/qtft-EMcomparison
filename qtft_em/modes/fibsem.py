@@ -359,19 +359,10 @@ def write_figures(ds, out_dir, title: str, notes=(), png_pages: bool = True):
 
 
 # ------------------------------------------------------------------------------------------------ simulation
-@dataclass(frozen=True)
-class AgglomerateRule:
-    """The agglomerate rule of a reference, applied to the simulation in the same way."""
-    link_nm: float = 75.0
-    min_qt: int = 5
-    split_min_qt: int | None = 2800
-
-
 VARIANTS = ("volume", "box")      # virtual FIB-SEM volume of the experiment's size (default) | whole periodic box
 
 
-def process_run(sim, experiment_zyx_nm, rule: AgglomerateRule = AgglomerateRule(),
-                settings: FibsemSettings = FibsemSettings(), variant: str = "volume", seed: int = 0) -> dict:
+def process_run(sim, experiment_zyx_nm, rule, variant: str = "volume", seed: int = 0) -> dict:
     """A simulation run processed like the FIB-SEM experiment; returns the result of analyse() plus the summary.
 
     variant "volume": every replica is seen through one window of the experiment's size (at most the box length per
@@ -379,9 +370,11 @@ def process_run(sim, experiment_zyx_nm, rule: AgglomerateRule = AgglomerateRule(
     `touches_border` when a cage sphere reaches a face (as segmented cages reaching the volume face).
     variant "box": the whole box; links and nearest neighbours across the periodic faces, agglomerates put together
     across them; agglomerates wrapping around the box (percolating) are left out of the geometry.
-    Both: linked groups (rule.link_nm, rule.min_qt), giant split, replicas as bootstrap units, spheres of the
-    simulation's Qt radius for the voxel-based metrics.
+    Both: linked groups (rule.link_nm, rule.min_qt), giant split (rule.split_min_qt), replicas as bootstrap units,
+    spheres of the simulation's Qt radius for the voxel-based metrics. rule: the settings of the reference
+    (fibsem_mode.FibsemModeSettings: link_nm, min_qt, split_min_qt and the analysis settings `fibsem`).
     """
+    settings = rule.fibsem
     from ..agglomerates import linked_groups, split_giants, touches_border, unwrap_groups
     from ..volumes import cut_window, random_offset, window_size
     if variant not in VARIANTS:

@@ -63,7 +63,7 @@ def _ecdf(ax, v, d):
 # ------------------------------------------------------------------------------------------------ strip panels
 def _strip(ax, ds, col, ylabel):
     """One column of dots per group: SEM FOVs, SEM cells, then the FOVs of every run; bar = median."""
-    from ..modes.neuron_sem import unit_ci
+    from ..statistics import unit_ci
     s = _s(ds)
     groups = []
     for d in ds:
@@ -215,7 +215,7 @@ def p_size_vs_rg_fit(ax, ds):
     for d in ds:
         CL = _shape(d)
         ax.scatter(CL.rg_nm, CL.n_qt, s=MS, color=d.color, lw=0, alpha=0.7, label=d.label)
-        fit = m2.fractal_fit(CL.assign(unit=CL["unit"]), s, np.random.default_rng(s.seed), unit="unit")
+        fit = m2.fractal_fit(CL, s, np.random.default_rng(s.seed), unit="unit")
         if np.isfinite(fit["df"]):
             xs = np.geomspace(CL.rg_nm.min(), CL.rg_nm.max(), 20)
             ax.plot(xs, np.exp(fit["intercept"]) * xs ** fit["df"], color=d.color, lw=GUIDE_LW, ls="--",
@@ -304,9 +304,24 @@ FIGURES = [
 ]
 
 
+OVER = {"FOV": "median over FOVs", "Qt": "median over Qt", "cluster": "median over agglomerates",
+        "cluster (shape)": "median over agglomerates not at the border", "fit": ""}
+
+
+def over(key: str) -> str:
+    """' (median over FOVs)' etc.: what a value of the comparison table (key 'level|metric') is taken over ('' for a
+    fit)."""
+    what = OVER[key.split("|")[0]]
+    return f" ({what})" if what else ""
+
+
 def key_rows(exp: dict) -> list:
-    """Rows of the report cover: the measures of the comparison table (keys 'level|metric')."""
-    return [("FOV|qt_per_um2", "Qt per µm² (FOV median)", ".3g"),
+    """Rows of the report cover: the measures of the comparison table (keys 'level|metric'); every label says what
+    the median runs over (FOVs, Qt, agglomerates)."""
+    return [(k, f"{label}{over(k)}", fmt) for k, label, fmt in _KEY_ROWS]
+
+
+_KEY_ROWS = [("FOV|qt_per_um2", "Qt per µm²", ".3g"),
             ("FOV|clusters_per_um2", "agglomerates per µm²", ".3g"),
             ("FOV|frac_in_clusters", "fraction of Qt in agglomerates", ".3f"),
             ("FOV|excess_frac_in_clusters", "excess over random", ".3f"),

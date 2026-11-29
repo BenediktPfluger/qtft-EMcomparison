@@ -1,10 +1,12 @@
 """HEK FIB-SEM: reference built from the binary cage mask of one HEK293T cell.
 
-    mask (data/hek_fibsem/raw/) → cages (segmentation, cached in data/hek_fibsem/segmentation/)
+    mask (data/hek_fibsem/raw/) → cages (segmentation, cached in data/hek_fibsem/segmentation/<mask>/)
     → agglomerates (linked groups 75 nm, ≥ 5 Qt; giants ≥ 2800 Qt split at their necks)
     → FIB-SEM analysis → data/hek_fibsem/reference/<version>/
 
-The segmentation is reused while its input (md5) and settings are unchanged. Reference building, figures, volumes
+The segmentation of every mask has its own cache folder, segmentation/mask-<version>_<first 8 md5 digits>/, reused while
+the segmentation settings are unchanged; a reference records its folder, so viewer and video always show the
+segmentation the reference was built from. Reference building, figures, volumes
 and the comparison with simulations are shared with the neuronal FIB-SEM mode (fibsem_mode.py); the module
 functions below are those of HEK. Writes files; no matplotlib.
 """
@@ -19,7 +21,7 @@ import pandas as pd
 import tifffile
 
 from .. import provenance, segmentation
-from .fibsem_mode import FibsemMode, FibsemModeSettings, short_label, unique_labels  # noqa: F401
+from .fibsem_mode import FibsemMode, FibsemModeSettings
 
 
 @dataclass(frozen=True)
@@ -46,8 +48,12 @@ class HekMode(FibsemMode):
     label = "HEK FIB-SEM"
     settings_cls = HekSettings
 
+    def seg_folder(self, settings) -> Path:
+        """Cache folder of the segmentation of this mask (version and md5 of the mask file)."""
+        return self.seg_dir / f"mask-{settings.mask_version}_{provenance.md5(self.raw_dir / settings.mask_file)[:8]}"
+
     def labels_path(self, settings) -> Path:
-        return self.seg_dir / "cage_labels.tif"
+        return self.seg_folder(settings) / "cage_labels.tif"
 
     def raw_path(self, settings) -> Path:
         return self.raw_dir / settings.raw_file
@@ -55,8 +61,9 @@ class HekMode(FibsemMode):
     def segment(self, settings: HekSettings = HekSettings(), force: bool = False):
         """Cage labels and cage table, from the cache in segmentation/ if input and settings are unchanged."""
         mask_path = self.raw_dir / settings.mask_file
-        labels_path, table_path, info_path = (self.labels_path(settings), self.seg_dir / "cages.csv",
-                                              self.seg_dir / "segmentation.json")
+        folder = self.seg_folder(settings)
+        labels_path, table_path, info_path = (folder / "cage_labels.tif", folder / "cages.csv",
+                                              folder / "segmentation.json")
         record = provenance.file_record(mask_path, self.mode_dir)
         seg_settings = json.loads(json.dumps(settings.segmentation_settings()))
         if not force and info_path.exists() and labels_path.exists() and table_path.exists():
@@ -67,7 +74,7 @@ class HekMode(FibsemMode):
         labels, table, stats = segmentation.segment_binary_mask(mask, settings.voxel_nm, settings.min_voxels,
                                                                 settings.flag_factor, settings.core_frac)
         del mask
-        self.seg_dir.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(parents=True, exist_ok=True)
         tifffile.imwrite(labels_path, labels, compression="zlib")
         table.to_csv(table_path, index=False)
         info = {"inputs": [record], "settings": seg_settings, "result": stats, "shape_zyx": list(labels.shape),

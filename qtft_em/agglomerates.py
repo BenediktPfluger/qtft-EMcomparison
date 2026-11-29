@@ -41,10 +41,10 @@ SPLIT_MAX_PIECES = 4    # at most this many pieces per giant
 
 
 # ------------------------------------------------------------------------------------------------ helpers
-def _as_points(points) -> np.ndarray:
+def _as_points(points, dims=(3,)) -> np.ndarray:
     P = np.asarray(points, float)
-    if P.ndim != 2 or P.shape[1] != 3:
-        raise ValueError(f"positions must have shape (n, 3), got {P.shape}")
+    if P.ndim != 2 or P.shape[1] not in dims:
+        raise ValueError(f"positions must have shape (n, {' or '.join(map(str, dims))}), got {P.shape}")
     return P
 
 
@@ -74,6 +74,31 @@ def link_pairs(points, link_nm: float = LINK_NM, box=None) -> np.ndarray:
         return np.empty((0, 2), int)
     tree = cKDTree(P, boxsize=L) if L is not None else cKDTree(P)
     return tree.query_pairs(r=link_nm, output_type="ndarray").astype(int)
+
+
+def pair_distances(points, r: float) -> tuple[np.ndarray, np.ndarray]:
+    """Index pairs (i < j) within r and their distances, for 2D (image) or 3D positions without a box. With the
+    distances, linked groups at any link distance <= r follow from one neighbour search (linking sweep)."""
+    P = _as_points(points, (2, 3))
+    if len(P) < 2:
+        return np.zeros((0, 2), int), np.zeros(0)
+    pr = cKDTree(P).query_pairs(r, output_type="ndarray")
+    if not len(pr):
+        return pr, np.zeros(0)
+    dv = P[pr[:, 0]] - P[pr[:, 1]]
+    d = np.hypot(*dv.T) if P.shape[1] == 2 else np.sqrt((dv ** 2).sum(1))
+    return pr, d
+
+
+def component_labels(n: int, pairs, dist=None, link_nm: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Linked groups of n points from index pairs (only pairs with dist <= link_nm if given): the component of every
+    point (1..K, 1 = largest; ties by the smallest member index) and its size. The one rule of linked groups, used in
+    3D (linked_groups) and in 2D (metrics_2d)."""
+    pairs = np.asarray(pairs, int).reshape(-1, 2)
+    if link_nm is not None:
+        pairs = pairs[np.asarray(dist) <= link_nm]
+    comp = _number_by_size(_components(n, pairs))
+    return comp, (np.bincount(comp)[comp] if len(comp) else np.empty(0, int))
 
 
 def _components(n: int, pairs: np.ndarray) -> np.ndarray:
@@ -107,9 +132,7 @@ def linked_groups(points, link_nm: float = LINK_NM, min_qt: int = MIN_QT, box=No
     within link_nm).
     """
     P = _as_points(points)
-    pairs = link_pairs(P, link_nm, box)
-    comp = _number_by_size(_components(len(P), pairs))
-    size = np.bincount(comp)[comp] if len(comp) else np.empty(0, int)
+    comp, size = component_labels(len(P), link_pairs(P, link_nm, box))
     agg = np.where(size >= min_qt, comp, 0)
     return pd.DataFrame({"component": comp, "component_size": size, "agglomerate": agg,
                          "agglomerated": agg > 0, "isolated": size == 1})
