@@ -3,8 +3,7 @@ curated Qt outlines, and for every run one virtual field of view, as the section
 coloured by agglomerate.
 
 The raw SEM image and its outline file are not part of the Colab selection: they are copied from Google Drive into
-data/neuron_sem/raw/ with their sub-paths ("Raw Data - all rounds/…", "curation_output_blind/…"). Without them the
-page is left out.
+data/neuron_sem/raw/ (flat, original file names: <image>.tif and <image>.json). Without them the page is left out.
 """
 
 from __future__ import annotations
@@ -22,10 +21,6 @@ from matplotlib.patches import Circle, Polygon
 from ..style import MM
 
 A4 = (210 * MM, 297 * MM)
-RAW_SUBDIR = "Raw Data - all rounds"
-OUTLINE_SUBDIRS = {"R1": "curation_output/predictions_curated",
-                   "R2": "curation_output_additional/predictions_curated",
-                   "R3_blind": "curation_output_blind/predictions_curated"}
 DATA_BAR_ROW = 725                     # rows below are the Zeiss data bar
 SCALE_BAR_NM = 500
 CENTROID_TOL_PX, AREA_TOL_PX = 1.0, 1.0
@@ -34,10 +29,10 @@ COLOURS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#42d4f4", "#f
 
 
 def example_files(raw_dir: Path, fov) -> tuple[Path, Path]:
-    """Raw TIFF and curated outline file of one row of the selection's fov_table.csv, below raw_dir."""
-    raw = Path(raw_dir) / RAW_SUBDIR / str(fov["organised_path"]).replace("\\", "/")
-    outl = Path(raw_dir) / OUTLINE_SUBDIRS[fov["round"]] / Path(str(fov["seg_key"])).with_suffix(".json").as_posix()
-    return raw, outl
+    """Raw TIFF and curated outline file of one row of the selection's fov_table.csv, directly in raw_dir under their
+    original names (organised_path and seg_key name the same image, e.g. EM2026-209_Cell04_08.tif / .json)."""
+    name = Path(str(fov["organised_path"]).replace("\\", "/")).name
+    return Path(raw_dir) / name, Path(raw_dir) / Path(str(fov["seg_key"])).with_suffix(".json").name
 
 
 def read_image(path) -> np.ndarray:

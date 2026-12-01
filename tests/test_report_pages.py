@@ -47,10 +47,7 @@ def test_centre_window_and_cube_page():
 def _fake_example(tmp_path):
     fov = pd.Series({"organised_path": "Exp\\Cell1\\FOV\\img_01.tif", "round": "R3_blind", "seg_key": "Exp/img_01.tif"})
     raw, outl = se.example_files(tmp_path, fov)
-    assert raw == tmp_path / se.RAW_SUBDIR / "Exp/Cell1/FOV/img_01.tif"
-    assert outl == tmp_path / se.OUTLINE_SUBDIRS["R3_blind"] / "Exp/img_01.json"
-    raw.parent.mkdir(parents=True)
-    outl.parent.mkdir(parents=True)
+    assert raw == tmp_path / "img_01.tif" and outl == tmp_path / "img_01.json"            # flat in raw/
     tifffile.imwrite(raw, np.full((768, 1024), 120, np.uint8))
     n, feats, rows = 64, [], []
     for i, (x, y) in enumerate([(100.0, 100.0), (200.0, 300.0)], start=1):

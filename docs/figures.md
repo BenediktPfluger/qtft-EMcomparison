@@ -29,7 +29,7 @@ Extra pages (after the cover):
 | Page | Reports | Content |
 |---|---|---|
 | 3D view (`figures/view3d.py`) | both FIB-SEM modes (reference and comparison), SEM comparison | the whole EM volume (FIB-SEM) and the whole box of the first replica of every run, every Qt a shaded sphere at its centre (EM: equivalent radius of the segmented cage, simulation: Qt radius), coloured by agglomerate, grey = none; all panels at one scale; drawn with matplotlib. FIB-SEM comparisons outline the virtual FIB-SEM volume (dashed red) and show the periodic box shifted so that it lies in the centre |
-| example (`figures/sem_example.py`) | SEM comparison | as page C01 of 04a: the SEM field of view `neuron_sem.EXAMPLE_KEY`, raw and with its curated Qt outlines (colour = agglomerate); per run the virtual field of view with the largest agglomerate among those passing the SEM filter, as Qt profiles of the section and as outlines on grey noise. Needs the raw image and outline file in `data/neuron_sem/raw/` (`datasets.md`); without them the page is left out and the cover says so |
+| example (`figures/sem_example.py`) | SEM comparison | as page C01 of 04a: the SEM field of view `neuron_sem.EXAMPLE_KEY`, raw and with its curated Qt outlines (colour = agglomerate); per run the virtual field of view with the largest agglomerate among those passing the SEM filter, as Qt profiles of the section and as outlines on grey noise. Needs the raw image and outline file directly in `data/neuron_sem/raw/` (`datasets.md`); without them the page is left out and the cover says so |
 
 ## FIB-SEM figure set (`qtft_em.figures.fibsem.FIGURES`), the same for both FIB-SEM modes
 
