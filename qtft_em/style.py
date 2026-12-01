@@ -46,7 +46,9 @@ GUIDE_LW = 0.5                                       # thin guide lines: referen
 BAND_ALPHA = 0.25
 
 EXPERIMENT_COLOR = "#000000"                         # the experiment in every figure
-RUN_COLORS = ["#1f4e79", "#c0392b", "#2e8b57", "#8e44ad", "#d35400", "#16a085", "#7f8c8d"]   # as qtft
+# simulation runs: the Okabe–Ito colours (distinct from black also in small dots, safe for colour-blind readers):
+# blue, vermillion, bluish green, reddish purple, orange, sky blue, yellow
+RUN_COLORS = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#F0E442"]
 FORMATS = ("pdf", "svg", "png")
 
 

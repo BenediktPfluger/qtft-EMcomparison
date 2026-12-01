@@ -45,15 +45,36 @@ def _table(d):
 
 
 # ------------------------------------------------------------------------------------------------ panels
+SIZE_CLASSES = [(1, 1), (2, 4), (5, 10), (11, 20), (21, 50), (51, None)]     # Qt per linked group (panel a)
+
+
+def class_label(lo, hi):
+    return f"{lo}+" if hi is None else (str(lo) if lo == hi else f"{lo}–{hi}")
+
+
+def size_class_shares(d) -> list[float]:
+    """Share of all Qt in linked groups of each SIZE_CLASSES size: isolated and groups of 2–4 from the key values,
+    the agglomerates (≥ 5 Qt, after the giant split) from the size distribution."""
+    kv, sd = d.res["key_values"], d.res["size_distribution"]
+    n = kv.get("n_qt") or 0
+    if not n:
+        return [0.0] * len(SIZE_CLASSES)
+    out = [kv.get("frac_isolated") or 0.0, kv.get("frac_small_groups") or 0.0]
+    qt = sd["n_qt"].to_numpy() * sd["n_agglomerates"].to_numpy() if len(sd) else np.zeros(0)
+    size = sd["n_qt"].to_numpy() if len(sd) else np.zeros(0)
+    for lo, hi in SIZE_CLASSES[2:]:
+        sel = (size >= lo) & (size <= (np.inf if hi is None else hi))
+        out.append(float(qt[sel].sum()) / n)
+    return out
+
+
 def p_agglomeration(ax, ds):
-    """Share of cages agglomerated, in small groups, isolated: one bar group per category."""
-    cats = [("frac_agglomerated", "≥ 5"), ("frac_small_groups", "2–4"), ("frac_isolated", "1")]
+    """Share of the Qt in linked groups of each size class: one bar group per class."""
     w = 0.8 / max(1, len(ds))
     for k, d in enumerate(ds):
-        kv = d.res["key_values"]
-        x = np.arange(len(cats)) + (k - (len(ds) - 1) / 2) * w
-        ax.bar(x, [100 * (kv.get(c) or 0) for c, _ in cats], width=w, color=d.color, label=d.label)
-    ax.set_xticks(range(len(cats)), [n for _, n in cats])
+        x = np.arange(len(SIZE_CLASSES)) + (k - (len(ds) - 1) / 2) * w
+        ax.bar(x, [100 * v for v in size_class_shares(d)], width=w, color=d.color, label=d.label)
+    ax.set_xticks(range(len(SIZE_CLASSES)), [class_label(*c) for c in SIZE_CLASSES])
     ax.tick_params(axis="x", which="minor", bottom=False, top=False)
     ax.set_xlabel("Qt in the linked group")
     ax.set_ylabel("Qt (%)")
@@ -223,9 +244,9 @@ def p_volume_slope(ax, ds):
 
 # ------------------------------------------------------------------------------------------------ registry
 FIGURES = [
-    ("agglomeration", "Qt in agglomerates",
-     "Share of all Qt in agglomerates (linked groups, centres ≤ 75 nm apart, ≥ 5 Qt), in smaller linked groups "
-     "(2–4 Qt) and isolated (no other Qt within 75 nm).", p_agglomeration),
+    ("agglomeration", "Qt per group size",
+     "Share of all Qt in linked groups (centres ≤ 75 nm apart) of 1 (isolated), 2–4, 5–10, 11–20, 21–50 and more than "
+     "50 Qt; agglomerates are the groups of ≥ 5 Qt (after the split of giant agglomerates).", p_agglomeration),
     ("size_distribution", "agglomerate sizes",
      "Fraction of agglomerates with a given number of Qt (log-log).", p_size_distribution),
     ("nn_all", "nearest neighbour, all Qt",

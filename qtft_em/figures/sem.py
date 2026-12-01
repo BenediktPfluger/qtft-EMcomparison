@@ -193,19 +193,36 @@ def p_cluster_sizes(ax, ds):
     _legend(ax, ds)
 
 
+def qt_class_shares(F, seed=0, n_boot=N_BAND):
+    """Share of the counted Qt per group-size class (metrics_2d.QT_SIZE_CLASSES), pooled over the FOVs, and its 95 %
+    interval from resampling the units (SEM cells, simulation blocks of sections). Returns (share, lo, hi)."""
+    from ..metrics_2d import QT_CLASS_NAMES
+    by = F.groupby("unit")
+    N = by[QT_CLASS_NAMES].sum().to_numpy(float)
+    T = by["n_qt"].sum().to_numpy(float)
+    share = N.sum(0) / T.sum()
+    if len(T) < 2:
+        return share, share, share
+    idx = np.random.default_rng(seed).integers(0, len(T), (n_boot, len(T)))
+    bs = N[idx].sum(1) / T[idx].sum(1)[:, None]
+    return share, np.percentile(bs, 2.5, axis=0), np.percentile(bs, 97.5, axis=0)
+
+
 def p_size_classes(ax, ds):
-    s = _s(ds)
-    names = s.size_class_names
+    from ..metrics_2d import QT_SIZE_CLASSES
     w = 0.8 / len(ds)
     for i, d in enumerate(ds):
-        F = d.res["F"]
-        v = F[names].sum() / F.area_um2.sum() * 100
-        ax.bar(np.arange(len(names)) + (i - (len(ds) - 1) / 2) * w, v, w, color=d.color, label=d.label)
-    ax.set_xticks(range(len(names)), [f"{lo}–{hi}" if hi else f"{lo}+" for lo, hi in s.size_classes])
+        v, lo, hi = (100 * a for a in qt_class_shares(d.res["F"]))
+        x = np.arange(len(v)) + (i - (len(ds) - 1) / 2) * w
+        ax.bar(x, v, w, color=d.color, label=d.label)
+        ax.errorbar(x, v, yerr=[v - lo, hi - v], fmt="none", ecolor="0.45" if d.kind == "experiment" else "0.25",
+                    elinewidth=0.5, capsize=0)
+    ax.set_xticks(range(len(QT_SIZE_CLASSES)),
+                  [str(lo) if lo == hi else (f"{lo}–{hi}" if hi else f"{lo}+") for lo, hi in QT_SIZE_CLASSES])
     ax.tick_params(axis="x", which="both", length=0)
     ax.minorticks_off()
-    ax.set_xlabel("agglomerate size (Qt)")
-    ax.set_ylabel("agglomerates per 100 µm²")
+    ax.set_xlabel("Qt in the linked group")
+    ax.set_ylabel("Qt (%)")
     _legend(ax, ds)
 
 
@@ -292,7 +309,10 @@ FIGURES = [
      p_linking_sweep),
     ("agglomerate_sizes", "agglomerate sizes", "Fraction of agglomerates with at least k Qt, all agglomerates of the "
      "analysed FOVs.", p_cluster_sizes),
-    ("size_classes", "size classes", "Agglomerates per 100 µm² of analysed area in three size classes.", p_size_classes),
+    ("size_classes", "Qt per group size", "Share of the counted Qt in linked groups (centres ≤ 75 nm apart, in the "
+     "image plane) of 1 (isolated), 2–4, 5–10, 11–20 and more than 20 Qt, pooled over the FOVs; whisker: 95 % interval "
+     "(SEM cells, simulation blocks of sections resampled). Groups found per image (SEM: on the counted Qt of "
+     "overlapping FOVs together).", p_size_classes),
     ("shape_rg", "radius of gyration", "Radius of gyration of the Qt centres, cumulative over agglomerates not at the "
      "image border (a Qt centre within 75 nm).", _shape_panel("rg_nm", "$R_\\mathrm{g}$ (nm)")),
     ("shape_max_diameter", "maximum diameter", "Centre span + mean Qt diameter (simulation: profiles scaled to the SEM "

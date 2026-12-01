@@ -60,6 +60,10 @@ def test_compare_runs_all_modes(tmp_path):
     for m in rec["modes_used"]:
         assert json.loads((out / m / "comparison.json").read_text())["runs"][0]["qtft_commit"] == "abcdef0"
     assert (out / "summary.pdf").exists() and (out / "neuron_sem" / "comparison_table.csv").exists()
+    assert (out / "neuron_sem" / "methods_neuron_sem.pdf").exists() and (out / "neuron_sem" / "report_pages").exists()
+    F = pd.read_csv(out / "neuron_sem" / "runs" / run.name / "fov_metrics.csv")
+    from qtft_em.metrics_2d import QT_CLASS_NAMES
+    assert (F[QT_CLASS_NAMES].sum(axis=1) == F.n_qt).all()             # every counted Qt in one size class
     s = pd.read_csv(out / "summary.csv")
     assert set(s["mode"]) == {"hek_fibsem", "neuron_fibsem", "neuron_sem"} and "simulation" in s.columns
     out2 = compare_runs([run], tmp_path / "cmp2", modes=["hek_fibsem"])

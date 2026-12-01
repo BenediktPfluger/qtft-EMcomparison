@@ -82,3 +82,25 @@ def test_sem_example_page(tmp_path):
                           [dict(det=det, W_nm=4096.0, H_nm=2900.0, title="simulation")], "caption")
     assert len(fig.axes) == 4
     plt.close(fig)
+
+
+def test_group_sizes_and_class_shares():
+    from qtft_em import metrics_2d as m2
+    from qtft_em.figures.sem import qt_class_shares
+    xy = np.r_[[[0.0, 0]], [[1000.0 + 50 * i, 0] for i in range(3)], [[3000.0 + 50 * i, 0] for i in range(6)]]
+    g = m2.group_size_per_point(xy, 75.0)
+    assert g.tolist() == [1, 3, 3, 3] + [6] * 6
+    assert m2.qt_class_counts(g) == [1, 3, 6, 0, 0]
+    F = pd.DataFrame({"unit": ["a", "b"], "n_qt": [10, 10], **{c: v for c, v in zip(m2.QT_CLASS_NAMES,
+                                                                                    [[1, 1], [3, 3], [6, 6], [0, 0], [0, 0]])}})
+    share, lo, hi = qt_class_shares(F)
+    assert np.allclose(share, [0.1, 0.3, 0.6, 0, 0]) and np.allclose(lo, share) and np.allclose(hi, share)
+
+
+def test_fibsem_size_classes_add_up():
+    from qtft_em.datasets import Dataset
+    from qtft_em.figures.fibsem import SIZE_CLASSES, size_class_shares
+    sd = pd.DataFrame({"n_qt": [5, 12, 60], "n_agglomerates": [2, 1, 1]})
+    res = {"key_values": {"n_qt": 100, "frac_isolated": 0.1, "frac_small_groups": 0.08}, "size_distribution": sd}
+    v = size_class_shares(Dataset("x", res))
+    assert len(v) == len(SIZE_CLASSES) and np.allclose(v, [0.1, 0.08, 0.10, 0.12, 0.0, 0.60]) and np.isclose(sum(v), 1)

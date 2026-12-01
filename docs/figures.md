@@ -2,7 +2,9 @@
 
 Every figure is a panel function `f(ax, datasets)`: it draws one axes from a list of datasets (the experiment and
 0…n simulation runs; `qtft_em.datasets`). The same function draws the reference alone, one run or several runs in
-one plot. Colours: the experiment black, the runs in the qtft run colours, in order.
+one plot. Colours: the experiment black, the runs in the Okabe–Ito colours, in order (blue #0072B2, vermillion,
+bluish green, reddish purple, orange, sky blue, yellow; distinct from black also in small dots and safe for
+colour-blind readers).
 
 Each figure is written as a 45 × 40 mm publication panel (`figures/<name>/<name>.pdf/.svg/.png`) and all of them
 together into `report_<mode>.pdf` (e.g. `report_neuron_sem.pdf`, so the reports of the modes can be told apart side by
@@ -15,6 +17,13 @@ Peaks: in the nearest-neighbour histograms and the pair correlations, "r = … n
 dataset (bin centre of the highest bin; maximum of g(r)), in its colour, without a line; with several datasets the
 leftmost label goes left of its peak, the others right of theirs (`qtft_em.figures.peak_labels`).
 
+Methods report of the SEM comparison, `methods_neuron_sem.pdf` (page PNGs in `methods_pages/`), per run the method
+figures of the old notebook 03a (`figures/sem_methods.py`): S01–S03 one worked section per axis (side view of the box
+with the section and the field of view, true-scale close-up with the counted Qt filled and the Qt outside the section
+or only touching it open), S04 a gallery of virtual fields of view, S05 distributions over the fields per section
+axis, S06 2D agglomerates against the true 3D clusters, S07 the detection rule (depth of the counted centres, profile
+diameters).
+
 Extra pages (after the cover):
 
 | Page | Reports | Content |
@@ -26,7 +35,7 @@ Extra pages (after the cover):
 
 | Name | Content |
 |---|---|
-| `agglomeration` | share of Qt in agglomerates (≥ 5), in linked groups of 2–4, isolated |
+| `agglomeration` | share of all Qt in linked groups of 1 (isolated), 2–4, 5–10, 11–20, 21–50 and > 50 Qt (agglomerates = ≥ 5) |
 | `size_distribution` | fraction of agglomerates per size (log-log) |
 | `nn_all` | nearest Qt of every Qt |
 | `nn_inside` | nearest Qt in the same agglomerate (agglomerates ≥ 6 Qt), peak line |
@@ -58,7 +67,8 @@ of sections (simulation) with a 95 % band; dashed curves: the random placement.
 | `nn_distribution`, `nn_cumulative` | nearest-neighbour distances, pooled and cumulative |
 | `pair_correlation` | g(r) in the image plane |
 | `linking_sweep` | fraction in agglomerates against the linking distance |
-| `agglomerate_sizes`, `size_classes` | sizes: complementary cumulative, per 100 µm² in classes |
+| `agglomerate_sizes` | agglomerate sizes, complementary cumulative |
+| `size_classes` | share of the counted Qt in linked groups (2D, in the image plane) of 1, 2–4, 5–10, 11–20 and > 20 Qt, pooled over the FOVs, 95 % interval from resampling cells (SEM) or blocks of sections (simulation) |
 | `shape_rg`, `shape_max_diameter`, `shape_elongation`, `shape_area_fraction`, `shape_coordination`, `shape_nn_inside` | shapes of agglomerates not at the border (cumulative) |
 | `size_vs_rg_fit` | Qt per agglomerate against R_g, log-log, with the fit D |
 | `rg_vs_size` | R_g against Qt per agglomerate, **linear axes** |

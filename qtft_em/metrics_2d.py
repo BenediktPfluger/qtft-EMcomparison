@@ -241,6 +241,26 @@ def fov_metrics(key, xy, win: Window, W, H, s: SemSettings, own=None) -> dict:
                 rnd_sweep_in=mean("sweep_in", slice(0, n_sw), len(s.sweep)))
 
 
+QT_SIZE_CLASSES = ((1, 1), (2, 4), (5, 10), (11, 20), (21, None))   # Qt per linked group (share of Qt per class)
+QT_CLASS_NAMES = [f"qt_in_{lo}" if lo == hi else (f"qt_in_{lo}_{hi}" if hi else f"qt_in_{lo}plus")
+                  for lo, hi in QT_SIZE_CLASSES]
+
+
+def group_size_per_point(xy, link_nm: float) -> np.ndarray:
+    """Size of the linked group (centres <= link_nm apart, transitive; 1 = isolated) of every point."""
+    xy = np.asarray(xy, float).reshape(-1, 2)
+    if not len(xy):
+        return np.zeros(0, int)
+    pr, d = link_pairs(xy, link_nm)
+    return component_labels(len(xy), pr, d, link_nm)[1]
+
+
+def qt_class_counts(group_sizes) -> list[int]:
+    """Number of Qt in each QT_SIZE_CLASSES class, from the group size of every counted Qt."""
+    g = np.asarray(group_sizes)
+    return [int(((g >= lo) & ((g <= hi) if hi else True)).sum()) for lo, hi in QT_SIZE_CLASSES]
+
+
 def size_class_counts(sizes, s: SemSettings) -> list[int]:
     sizes = np.asarray(sizes)
     return [int(((sizes >= lo) & ((sizes <= hi) if hi else True)).sum()) for lo, hi in s.size_classes]

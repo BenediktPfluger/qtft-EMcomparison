@@ -25,6 +25,7 @@ qtft-EMcomparison/
 │   ├── figures/__init__.py    peak labels of the distance plots
 │   ├── figures/view3d.py      3D page: EM volume and simulation boxes, Qt as spheres coloured by agglomerate
 │   ├── figures/sem_example.py SEM example page: raw SEM image, curated outlines, virtual fields of view
+│   ├── figures/sem_methods.py SEM methods report (S01–S07 of 03a): worked sections, gallery, per-axis spread, 2D vs 3D
 │   └── modes/
 │       ├── fibsem.py          FIB-SEM analysis (both FIB-SEM modes), a simulation run processed like it, save / load, figures
 │       ├── fibsem_mode.py     what both FIB-SEM modes share: settings, build_reference, reference_figures, volumes
@@ -94,7 +95,7 @@ used twice get (1), (2).
 |---|---|---|---|
 | `colab_selection/<selection>/` | output of `03a` on Colab, copied from Drive: `selection/` (`selection.json`, `fov_table.csv`, `particles_with_clusters.csv`, overlap partners), overview PDFs, checks | `03a` (Colab) | no |
 | `cache/fov_metrics_<hash>.pkl` | per-FOV metrics with the random reference, reused while selection and settings are unchanged | `neuron_sem.fov_metric_cache()` | no |
-| `reference/<version>/fov_metrics.csv` | one row per FOV: counts, agglomerates, densities, random expectation, size classes, overlap | `neuron_sem.build_reference()` | no |
+| `reference/<version>/fov_metrics.csv` | one row per FOV: counts, agglomerates, densities, random expectation, size classes (agglomerates `clusters_*`, Qt per linked-group size `qt_in_1`, `qt_in_2_4`, `qt_in_5_10`, `qt_in_11_20`, `qt_in_21plus`), overlap | `neuron_sem.build_reference()` | no |
 | `reference/<version>/cell_metrics.csv` | one row per cell and round: all per-cell measures | `neuron_sem.build_reference()` | no |
 | `reference/<version>/cluster_metrics.csv` | one row per agglomerate: size, R_g, max diameter, elongation, area fraction, density, coordination, NN inside, border, used for shape | `neuron_sem.build_reference()` | no |
 | `reference/<version>/particle_metrics.csv` | one row per Qt of the selection: position, diameter, NN, agglomerate | `neuron_sem.build_reference()` | no |
@@ -112,7 +113,8 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 |---|---|
 | `comparison.json` | reference version, inputs and commit; every run with its qtft commit and sections (pixel size, merge distance, shape diameter, number of virtual FOVs, passing the filter), export md5 and label; settings; date and commit |
 | `comparison_table.csv` | the comparison table of every run (column `run`): SEM median and 95 % interval (FOVs and cells), simulation median and interval, difference, KS D, Wasserstein |
-| `runs/<run name>/` | `fov_metrics.csv` (every virtual FOV), `detections.csv`, `qt_in_fovs.csv` (every Qt with its true 3D cluster), `cluster_metrics.csv`, `comparison_table.csv` |
+| `methods_neuron_sem.pdf`, `methods_pages/` | the methods report: how every run is cut into sections (S01–S07 of 03a) |
+| `runs/<run name>/` | `fov_metrics.csv` (every virtual FOV, with the `qt_in_*` columns), `detections.csv`, `qt_in_fovs.csv` (every Qt with its true 3D cluster), `cluster_metrics.csv`, `comparison_table.csv` |
 | `figures/<name>/`, `report_neuron_sem.pdf`, `report_pages/` | the SEM figure set with the reference and all runs, after the cover a 3D view of every run's box and the example page; run legend in `figures/legend/` |
 
 ## Comparison across modes (`compare(run_dir)` → `<run>/em_comparison/`; `compare_runs(run_dirs, out_dir)`)

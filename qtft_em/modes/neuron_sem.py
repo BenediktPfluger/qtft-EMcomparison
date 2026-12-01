@@ -173,7 +173,7 @@ def overlap_groups(selection: str, FOV, PART, s: m2.SemSettings):
     if not (np.allclose(gx, GP.x_group_nm, atol=1e-6) and np.allclose(gy, GP.y_group_nm, atol=1e-6)):
         raise ValueError("group frame differs from the selection notebook")
     sweep = s.sweep
-    n_cl, n_in, sizes = {}, {}, {}
+    n_cl, n_in, sizes, qt_cls = {}, {}, {}, {}
     sw = {k: np.zeros(len(sweep), int) for k in FOV.key}
     merged, bad = [], []
     for gid, gp in GP.groupby("overlap_group"):
@@ -183,6 +183,7 @@ def overlap_groups(selection: str, FOV, PART, s: m2.SemSettings):
         lab = m2.groups_from_pairs(n, pr, dd, s.link_nm, s.min_qt)
         if m2.partition(lab) != m2.partition(gp.cluster_merged.to_numpy()):
             bad.append(gid)
+        gsize = m2.component_labels(n, pr, dd, s.link_nm)[1]        # linked group of every counted Qt (any size)
         keys = gp["Image origin"].to_numpy()
         g_rows = GF[GF.overlap_group == gid]
         frames = [(x0, y0, x0 + s.image_width_px * px, y0 + s.data_bar_row * px)
@@ -200,11 +201,12 @@ def overlap_groups(selection: str, FOV, PART, s: m2.SemSettings):
                 sizes.setdefault(owner, []).append(int(m.sum()))
         for k in set(keys) & set(sw):
             n_in[k] = int(((lab >= 0) & (keys == k)).sum())
+            qt_cls[k] = m2.qt_class_counts(gsize[keys == k])
             sw[k] = np.array([int(((m2.groups_from_pairs(n, pr, dd, L, s.min_qt) >= 0) & (keys == k)).sum())
                               for L in sweep])
     if bad:
         raise ValueError(f"agglomerates of overlap groups differ from the selection notebook: {sorted(set(bad))[:5]}")
-    return n_cl, n_in, sizes, sw, merged
+    return n_cl, n_in, sizes, sw, merged, qt_cls
 
 
 def fov_metric_cache(selection: str, FOV, PART, win, s: m2.SemSettings, overwrite: bool = False) -> dict:
@@ -239,7 +241,7 @@ def cell_table(F, PART, CL, s: m2.SemSettings):
         rnd_n_clusters=g.rnd_n_clusters.sum(), rnd_n_in_clusters=g.rnd_n_in_clusters.sum(),
         nn_le_link=g.nn_le_link.sum(), rnd_nn_le_link=g.rnd_nn_le_link.sum(),
         fovs_with_cluster=g.n_clusters.apply(lambda v: int((v > 0).sum())),
-        **{c: g[c].sum() for c in s.size_class_names}))
+        **{c: g[c].sum() for c in s.size_class_names + [c for c in m2.QT_CLASS_NAMES if c in F]}))
     C["qt_per_um2"] = C.n_qt / C.area_um2
     C["frac_in_clusters"] = C.n_in_clusters / C.n_qt
     C["frac_in_clusters_random"] = C.rnd_n_in_clusters / C.n_qt
@@ -335,7 +337,7 @@ def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite
     nn_owned = PART.loc[PART.owned, "nn_nm"].dropna().to_numpy()
     d_min = m2.d_min_from_nn(nn_owned, s0.min_dist_percentile) if s0.d_min_nm is None else s0.d_min_nm
     s = m2.SemSettings(**{**s0.as_dict(), "d_min_nm": d_min})
-    n_cl, n_in, gsizes, gsweep, merged = overlap_groups(settings.selection, FOV, PART, s)
+    n_cl, n_in, gsizes, gsweep, merged, qt_cls = overlap_groups(settings.selection, FOV, PART, s)
     FM = fov_metric_cache(settings.selection, FOV, PART, win, s, overwrite_cache)
     FM_image = copy.deepcopy(FM)                # per image, before the overlap-group counts (curves as 04a)
     for k, m in FM.items():                     # agglomerates of the data: from the overlap groups (counted once)
@@ -349,13 +351,16 @@ def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite
         rows.append(dict(key=r.key, n_clusters=o["n_clusters"], n_in_clusters=o["n_in_clusters"],
                          rnd_n_clusters=m["rnd_n_clusters"], rnd_n_in_clusters=m["rnd_n_in_clusters"],
                          nn_le_link=o["nn_le_link"], rnd_nn_le_link=m["rnd_nn_le_link"],
-                         **dict(zip(s.size_class_names, m2.size_class_counts(o["sizes"], s)))))
+                         **dict(zip(s.size_class_names, m2.size_class_counts(o["sizes"], s))),
+                         **dict(zip(m2.QT_CLASS_NAMES, qt_cls.get(r.key, [0] * len(m2.QT_CLASS_NAMES))))))
     rows = pd.DataFrame(rows)
     chk = FOV[["key", "n_clusters", "n_qt_clustered"]].merge(rows[["key", "n_clusters", "n_in_clusters"]], on="key",
                                                               suffixes=("_sel", ""))
     if not ((chk.n_clusters_sel == chk.n_clusters).all() and (chk.n_qt_clustered == chk.n_in_clusters).all()):
         raise ValueError("counted agglomerates differ from the selection notebook")
     FOV = FOV.drop(columns=["n_clusters", "n_qt_clustered"]).merge(rows, on="key")
+    if not (FOV[m2.QT_CLASS_NAMES].sum(axis=1) == FOV.n_qt).all():
+        raise ValueError("Qt per group-size class do not add up to the counted Qt")
     FOV["qt_per_um2"] = FOV.n_qt / FOV.area_um2
     FOV["clusters_per_um2"] = FOV.n_clusters / FOV.area_um2
     FOV["frac_in_clusters"] = FOV.n_in_clusters / FOV.n_qt
@@ -609,7 +614,7 @@ def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, sec
     out = Path(out_dir)
     labels, colors = rr.labels_and_colors(run_dirs, labels, colors)
     from ..figures.view3d import sim_scene
-    sims, runs, tables, scenes = [], [], [], []
+    sims, runs, tables, scenes, methods = [], [], [], [], []
     for rd, lab in zip(run_dirs, labels):
         sim = read_run(rd)
         scenes.append(sim_scene(sim, lab, exp["settings"].sem.link_nm, exp["settings"].sem.min_qt))
@@ -622,6 +627,7 @@ def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, sec
         res["table"].to_csv(d / "comparison_table.csv", index=False)
         res["key_values"] = key_values_of(res["table"], "sim")
         tables.append(res["table"].assign(run=lab, run_name=sim.name))
+        methods.append(dict(label=lab, sim=sim, tables=res["tables"], shape_diameter_nm=res["info"]["shape_diameter_nm"]))
         sims.append(res)
         runs.append(rr.run_record(rd, sim, lab, **res["info"]))
     exp["key_values"] = key_values_of(tables[0], "sem") if tables else {}
@@ -646,6 +652,13 @@ def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, sec
                 png_dir=out / "report_pages",
                 extra_pages=[lambda: _cube_page(scenes, exp["settings"].sem),
                              lambda: _example_page(exp, sims, labels) if has_example else None])
+    if methods:                                 # how the runs were cut into sections (figures S01–S07 of 03a)
+        from .. import sectioning as sc
+        from ..figures.sem_methods import write_methods
+        info = sims[0]["info"]
+        s = exp["settings"].sem
+        write_methods(out / f"methods_{MODE}.pdf", methods, section_settings or sc.SectionSettings(),
+                      s.image_width_px * info["px_nm"], s.data_bar_row * info["px_nm"], png_dir=out / "methods_pages")
     return (out, ds) if return_datasets else out
 
 

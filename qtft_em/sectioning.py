@@ -157,10 +157,13 @@ def section_metrics(SEC, DET, QT, W_nm, H_nm, px_nm, s: m2.SemSettings, ss: Sect
     for r in SEC.itertuples():
         m = FM[r.key]
         o = m["obs"]
+        g = by_key.get(r.key)
+        gs = m2.group_size_per_point(g[["x_nm", "y_nm"]].to_numpy(), s.link_nm) if g is not None else []
         rows.append(dict(key=r.key, n_qt=o["n"], n_clusters=o["n_clusters"], n_in_clusters=o["n_in_clusters"],
                          rnd_n_clusters=m["rnd_n_clusters"], rnd_n_in_clusters=m["rnd_n_in_clusters"],
                          nn_le_link=o["nn_le_link"], rnd_nn_le_link=m["rnd_nn_le_link"],
-                         **dict(zip(s.size_class_names, m2.size_class_counts(o["sizes"], s)))))
+                         **dict(zip(s.size_class_names, m2.size_class_counts(o["sizes"], s))),
+                         **dict(zip(m2.QT_CLASS_NAMES, m2.qt_class_counts(gs)))))
     FOV = SEC.merge(pd.DataFrame(rows), on="key")
     FOV["area_um2"] = win.area / 1e6
     FOV["W_nm"], FOV["H_nm"], FOV["px_nm"] = W_nm, H_nm, px_nm
