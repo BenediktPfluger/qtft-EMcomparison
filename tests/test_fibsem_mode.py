@@ -58,8 +58,10 @@ def test_save_load_figures(result, tmp_path):
     back = load_result(tmp_path / "ref")
     assert back["key_values"] == json.loads(json.dumps(result["key_values"]))
     assert np.allclose(back["neighbours"]["curve"], result["neighbours"]["curve"])
-    report = write_figures(datasets(("exp", back), [("run A", result)]), tmp_path / "out", "test", png_pages=False)
-    assert report.stat().st_size > 0 and (tmp_path / "out" / "figures" / "rg_vs_n" / "rg_vs_n.svg").exists()
+    report = write_figures(datasets(("exp", back), [("run A", result)]), tmp_path / "out", "test", "hek_fibsem",
+                           png_pages=False)
+    assert report.name == "report_hek_fibsem.pdf" and report.stat().st_size > 0
+    assert (tmp_path / "out" / "figures" / "rg_vs_n" / "rg_vs_n.svg").exists()
 
 
 def test_viewer_show_only():

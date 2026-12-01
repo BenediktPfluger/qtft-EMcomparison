@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..style import BAND_ALPHA, GUIDE_LW
+from . import peak_labels, peak_x
 
 MS = 3
 N_BAND = 2000
@@ -35,18 +36,21 @@ def _per_unit(d, name):
 
 
 def _unit_curve(ax, X, num, den, colour, label=None, ls="-", band=True, seed=0):
-    """Pooled ratio Σ num / Σ den over units with a 95 % band from resampling the units."""
+    """Pooled ratio Σ num / Σ den over units with a 95 % band from resampling the units; returns the pooled curve
+    (None without units)."""
     keys = [k for k in num if np.all(np.asarray(den[k]) > 0)]
     if not keys:
-        return
+        return None
     N = np.array([num[k] for k in keys], float)
     D = np.array([np.broadcast_to(den[k], N.shape[1:]) for k in keys], float)
-    ax.plot(X, N.sum(0) / D.sum(0), color=colour, lw=0.8 if ls == "-" else GUIDE_LW, ls=ls, label=label)
+    pooled = N.sum(0) / D.sum(0)
+    ax.plot(X, pooled, color=colour, lw=0.8 if ls == "-" else GUIDE_LW, ls=ls, label=label)
     if band and len(keys) >= 5:
         idx = np.random.default_rng(seed).integers(0, len(keys), (N_BAND, len(keys)))
         bs = N[idx].sum(1) / D[idx].sum(1)
         ax.fill_between(X, np.percentile(bs, 2.5, axis=0), np.percentile(bs, 97.5, axis=0), color=colour,
                         alpha=BAND_ALPHA, lw=0)
+    return pooled
 
 
 def _shape(d):
@@ -113,12 +117,15 @@ def p_frac_nn(ax, ds):
 # ------------------------------------------------------------------------------------------------ curves
 def p_nn_distribution(ax, ds):
     s = _s(ds)
+    peaks = []
     for d in ds:
         tot = d.res["arrays"]["nn_hist"].sum(0)
         if tot.sum():
             ax.stairs(tot / tot.sum(), s.nn_edges, color=d.color, lw=0.8, label=d.label)
+            peaks.append((peak_x(0.5 * (s.nn_edges[1:] + s.nn_edges[:-1]), tot), d.color))
     ax.axvline(s.link_nm, color="0.5", lw=GUIDE_LW, ls=":")
     ax.set_xlim(0, 250)
+    peak_labels(ax, peaks)
     ax.set_xlabel("nearest-neighbour distance (nm)")
     ax.set_ylabel(f"fraction of Qt per {s.nn_bin_nm:g} nm bin")
     _legend(ax, ds)
@@ -145,12 +152,16 @@ def p_nn_cumulative(ax, ds):
 
 def p_pair_correlation(ax, ds):
     s = _s(ds)
+    peaks = []
     for d in ds:
         den = _per_unit(d, "gr_den")
-        _unit_curve(ax, s.gr_r, _per_unit(d, "gr_num"), den, d.color, d.label)
+        g = _unit_curve(ax, s.gr_r, _per_unit(d, "gr_num"), den, d.color, d.label)
         _unit_curve(ax, s.gr_r, _per_unit(d, "rnd_gr_num"), den, d.color, ls="--", band=False)
+        if g is not None:
+            peaks.append((peak_x(s.gr_r, g), d.color))
     ax.axhline(1, color="0.5", lw=GUIDE_LW, ls=":")
     ax.set_yscale("log")
+    peak_labels(ax, peaks)
     ax.set_xlabel("$r$ (nm)")
     ax.set_ylabel("$g(r)$ in the image plane")
     _legend(ax, ds)
@@ -268,13 +279,14 @@ FIGURES = [
     ("fraction_nn_within_link", "neighbour within 75 nm", "Fraction of Qt whose nearest neighbour is closer than the "
      "linking distance.", p_frac_nn),
     ("nn_distribution", "nearest neighbour", "Nearest-neighbour distances of the counted Qt (neighbours: any Qt of the "
-     "frame), all FOVs pooled (fraction per 5 nm bin). Dotted: linking distance.", p_nn_distribution),
+     "frame), all FOVs pooled (fraction per 5 nm bin); label: peak (bin centre). Dotted: linking distance.",
+     p_nn_distribution),
     ("nn_cumulative", "nearest neighbour, cumulative", "Cumulative fraction of Qt with a neighbour closer than the "
      "distance, pooled over cells (SEM) or blocks of sections (simulation), 95 % band from resampling them; dashed: "
      "random placement.", p_nn_cumulative),
     ("pair_correlation", "pair correlation", "g(r) in the image plane (translation edge correction, 20 nm bins), pooled "
      "over cells or blocks with 95 % band; dashed: random placement; dotted: g = 1. Normalised by the Qt density of "
-     "each frame.", p_pair_correlation),
+     "each frame; label: peak of the pooled curve.", p_pair_correlation),
     ("linking_sweep", "linking-distance sweep", "Fraction of Qt in agglomerates (≥ 5 Qt) against the linking distance, "
      "pooled with 95 % band; dashed: random placement; dotted: 75 nm. SEM: agglomerates found per image.",
      p_linking_sweep),

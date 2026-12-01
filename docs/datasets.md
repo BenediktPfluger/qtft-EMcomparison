@@ -51,3 +51,15 @@ copied to `data/neuron_sem/colab_selection/<selection>/`.
 | Selection | Content |
 |---|---|
 | `sel_Glutamate_R3_min1cluster_link75nm-min5` | Glutamate, imaging round 3 (blind), FOVs with ≥ 1 agglomerate (linked groups, 75 nm, ≥ 5 Qt) |
+
+Example page of the SEM report: the raw image and the curated outline file of one field of view
+(`neuron_sem.EXAMPLE_KEY`, by default F06, `EM2026-209_Cell04_08`), copied from the Drive folder
+`Data44_MouseNeurons_Ftn_AgglomerationSensor_SEM` into `data/neuron_sem/raw/` with their sub-paths:
+
+| File | Use |
+|---|---|
+| `Raw Data - all rounds/EM2026-209_Glutamate/Cell104/blind/site_cell0413/FOV/EM2026-209_Cell04_08.tif` | raw SEM image |
+| `curation_output_blind/predictions_curated/EM2026-209/EM2026-209_Cell04_08.json` | curated Qt outlines (checked against the curated table: ids, area and centroid within 1 px) |
+
+Another example: copy its two files (paths in `01_images/page_index_<condition>.csv` of the selection) and set
+`EXAMPLE_KEY`.

@@ -100,14 +100,25 @@ def _cover(pdf, title, notes, ds, key_rows, png_dir=None):
     _emit(pdf, fig, png_dir, 1)
 
 
-def make_report(path, title: str, notes, figures, ds, key_rows=(), png_dir=None) -> Path:
-    """Report PDF: cover with key values, then all figures (3 × 3 per page) with captions. png_dir: also every
-    page as a PNG there (quick look)."""
+def report_name(mode: str) -> str:
+    """File name of the report of a mode, e.g. report_neuron_sem.pdf (tells the reports apart side by side)."""
+    return f"report_{mode}.pdf"
+
+
+def make_report(path, title: str, notes, figures, ds, key_rows=(), png_dir=None, extra_pages=()) -> Path:
+    """Report PDF: cover with key values, then the extra pages (functions returning an A4 figure, e.g. the 3D
+    views), then all figures (3 × 3 per page) with captions. png_dir: also every page as a PNG there (quick look)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     per_page = GRID[0] * GRID[1]
     with style(), PdfPages(path) as pdf:
         _cover(pdf, title, notes, ds, key_rows, png_dir)
+        page = 2
+        for make_page in extra_pages:
+            fig = make_page()
+            if fig is not None:
+                _emit(pdf, fig, png_dir, page)
+                page += 1
         for p0 in range(0, len(figures), per_page):
             fig = plt.figure(figsize=A4)
             chunk = figures[p0:p0 + per_page]
@@ -128,5 +139,5 @@ def make_report(path, title: str, notes, figures, ds, key_rows=(), png_dir=None)
                 cap_top = 0.36 - 0.012 * ((len(ds) + 3) // 4)
             fig.text(0.08, cap_top, "\n".join(captions), fontsize=6, va="top", wrap=True,
                      transform=fig.transFigure)
-            _emit(pdf, fig, png_dir, 2 + p0 // per_page)
+            _emit(pdf, fig, png_dir, page + p0 // per_page)
     return path

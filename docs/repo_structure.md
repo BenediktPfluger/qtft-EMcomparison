@@ -15,13 +15,16 @@ qtft-EMcomparison/
 │   ├── provenance.py          md5, git commit, manifest.json
 │   ├── datasets.py            Dataset (label, result, experiment / simulation, colour)
 │   ├── style.py               Nature figure style, panels, saving
-│   ├── report.py              panels to files, report.pdf
+│   ├── report.py              panels to files, report_<mode>.pdf (cover, extra pages, panels)
 │   ├── compare.py             compare(run) / compare_runs(runs): all modes of a run, summary across modes
 │   ├── runs.py                runs of a comparison: labels and colours (once for all modes), records, comparison.json
 │   ├── viewer.py              napari 2D viewer, raw / segmentation toggle (extra [viewer])
 │   ├── video.py               mp4: raw on top, segmentation below, through z
 │   ├── figures/fibsem.py      the FIB-SEM figure set and the key values of the report cover
 │   ├── figures/sem.py         the SEM figure set (from 04a) and the key values of its report cover
+│   ├── figures/__init__.py    peak labels of the distance plots
+│   ├── figures/view3d.py      3D page: EM volume and simulation boxes, Qt as spheres coloured by agglomerate
+│   ├── figures/sem_example.py SEM example page: raw SEM image, curated outlines, virtual fields of view
 │   └── modes/
 │       ├── fibsem.py          FIB-SEM analysis (both FIB-SEM modes), a simulation run processed like it, save / load, figures
 │       ├── fibsem_mode.py     what both FIB-SEM modes share: settings, build_reference, reference_figures, volumes
@@ -61,7 +64,7 @@ The `manifest.json` of a FIB-SEM reference also records `labels_file`, the cage 
 (viewer and video use it).
 | `reference/<version>/curves/*.csv` | NN distances (all Qt, inside agglomerates), g(r), neighbours and volume within radius with local slope and fit window | `build_reference()` | no |
 | `reference/<version>/figures/<name>/` | every figure as a 45 × 40 mm panel (PDF, SVG, PNG) | `reference_figures()` | no |
-| `reference/<version>/report.pdf` | cover with key values, all figures with captions | `reference_figures()` | no |
+| `reference/<version>/report_<mode>.pdf` | cover with key values, 3D view of the imaged volume, all figures with captions | `reference_figures()` | no |
 | `reference/<version>/report_pages/` | the report pages as PNG (quick look) | `reference_figures()` | no |
 | `media/*.mp4` | raw / segmentation videos | notebook, `video.raw_vs_segmentation()` | no |
 
@@ -79,10 +82,11 @@ The references (`reference/`) are not in git for now: they contain data derived 
 | `comparison.json` | reference version, its inputs (md5) and commit; every run (name, folder, qtft commit, frame step and time, replicas, export md5, legend label); settings; variant and seed; date and qtft_em commit |
 | `runs/<run name>/` | the processed run, the same files as a reference (`agglomerates.csv`, `size_distribution.csv`, `fractal_dimensions.csv`, `key_values.json` with a `simulation` entry: variant, frame, box, window size and position per replica, densities; `curves/`) |
 | `figures/<name>/` | every figure with the experiment and all runs (45 × 40 mm panels); `figures/legend/` the run legend (several runs) |
-| `report.pdf` | cover with the key values of the experiment and every run, all figures with captions |
+| `report_<mode>.pdf` | cover with the key values of the experiment and every run, 3D view (EM volume and the box of every run), all figures with captions |
 | `report_pages/` | the report pages as PNG |
 
-Legend labels: the start of the run name (`Qt15_Ft60_L5000`, plus `anch5nm`); labels used twice get (1), (2).
+Legend labels: "simulation" with one run, else the start of the run name (`Qt15_Ft60_L5000`, plus `anch5nm`); labels
+used twice get (1), (2).
 
 ## Neuronal SEM (`data/neuron_sem/`)
 
@@ -98,7 +102,7 @@ Legend labels: the start of the run name (`Qt15_Ft60_L5000`, plus `anch5nm`); la
 | `reference/<version>/fractal_dimension.csv` | size–R_g fit per round and condition | `neuron_sem.build_reference()` | no |
 | `reference/<version>/curves/` | `fov_arrays.npz` (per-FOV NN histograms, g(r), sweeps, observed and random), per-cell NN cumulative, g(r), linking sweep (CSV) | `neuron_sem.build_reference()` | no |
 | `reference/<version>/key_values.json`, `manifest.json` | numbers of the fields and cells, and every measure as `<measure>_median_over_cells` with `_ci_lo_over_cells` / `_ci_hi_over_cells` (median over cells, 95 % interval from resampling cells; the comparison table holds medians over FOVs, Qt or agglomerates, the cover of a report says which); inputs (md5), settings incl. the minimum distance, the selection record, commit | `neuron_sem.build_reference()` | no |
-| `reference/<version>/figures/`, `report.pdf`, `report_pages/` | the SEM figure set of the reference alone | `neuron_sem.reference_figures()` | no |
+| `reference/<version>/figures/`, `report_neuron_sem.pdf`, `report_pages/` | the SEM figure set of the reference alone | `neuron_sem.reference_figures()` | no |
 
 Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 
@@ -109,7 +113,7 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 | `comparison.json` | reference version, inputs and commit; every run with its qtft commit and sections (pixel size, merge distance, shape diameter, number of virtual FOVs, passing the filter), export md5 and label; settings; date and commit |
 | `comparison_table.csv` | the comparison table of every run (column `run`): SEM median and 95 % interval (FOVs and cells), simulation median and interval, difference, KS D, Wasserstein |
 | `runs/<run name>/` | `fov_metrics.csv` (every virtual FOV), `detections.csv`, `qt_in_fovs.csv` (every Qt with its true 3D cluster), `cluster_metrics.csv`, `comparison_table.csv` |
-| `figures/<name>/`, `report.pdf`, `report_pages/` | the SEM figure set with the reference and all runs; run legend in `figures/legend/` |
+| `figures/<name>/`, `report_neuron_sem.pdf`, `report_pages/` | the SEM figure set with the reference and all runs, after the cover a 3D view of every run's box and the example page; run legend in `figures/legend/` |
 
 ## Comparison across modes (`compare(run_dir)` → `<run>/em_comparison/`; `compare_runs(run_dirs, out_dir)`)
 

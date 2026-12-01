@@ -28,11 +28,17 @@ def unique_labels(labels) -> list[str]:
     return [f"{lab} ({labels[:i + 1].count(lab)})" if labels.count(lab) > 1 else lab for i, lab in enumerate(labels)]
 
 
+SINGLE_LABEL = "simulation"         # legend label of the only run of a comparison
+
+
 def labels_and_colors(run_dirs, labels=None, colors=None) -> tuple[list[str], list[str]]:
-    """Legend labels (given, or the start of the folder names, made unique) and colours (given, or the run colours in
-    order) of the runs."""
+    """Legend labels (given; else "simulation" for a single run, or the start of the folder names, made unique, for
+    several) and colours (given, or the run colours in order) of the runs. The report cover names every run in
+    full."""
     names = [Path(r).expanduser().name for r in run_dirs]
-    labels = unique_labels(labels if labels is not None else [short_label(n) for n in names])
+    if labels is None:
+        labels = [SINGLE_LABEL] if len(names) == 1 else [short_label(n) for n in names]
+    labels = unique_labels(labels)
     colors = list(colors) if colors is not None else [run_color(i) for i in range(len(names))]
     if len(labels) != len(names) or len(colors) != len(names):
         raise ValueError("one label and one colour per run")

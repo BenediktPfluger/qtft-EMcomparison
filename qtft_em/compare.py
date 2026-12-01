@@ -196,7 +196,7 @@ def _summary(results: dict, out: Path, labels: list, colors: list) -> None:
             ttl, cap = next((t, c) for n, t, c, _ in (fs.FIGURES if m == "neuron_sem" else ff.FIGURES)
                             if n == fig_name)
             panels.append((f"{m}_{fig_name}", f"{name}: {ttl}", f"{name}. {cap}", _bound(func, ds)))
-    notes = ["Summary across the EM datasets; every mode in full in its own folder (report.pdf).",
+    notes = ["Summary across the EM datasets; every mode in full in its own folder (report_<mode>.pdf).",
              "Experiment: the reference of each mode (column 'experiment' holds the value of the mode of the row)."]
     make_report(out / "summary.pdf", "EM comparison: summary", notes, panels, cover, key_rows,
                 png_dir=out / "summary_pages")

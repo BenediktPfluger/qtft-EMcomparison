@@ -5,7 +5,22 @@ Every figure is a panel function `f(ax, datasets)`: it draws one axes from a lis
 one plot. Colours: the experiment black, the runs in the qtft run colours, in order.
 
 Each figure is written as a 45 × 40 mm publication panel (`figures/<name>/<name>.pdf/.svg/.png`) and all of them
-together into `report.pdf` (cover with the key values per dataset, then 3 × 3 panels per page with captions).
+together into `report_<mode>.pdf` (e.g. `report_neuron_sem.pdf`, so the reports of the modes can be told apart side by
+side): cover with the key values per dataset, then the extra pages below, then 3 × 3 panels per page with captions.
+
+Legend labels: with one run "simulation"; with several runs the start of each run name (`Qt15_Ft60_L5000`, plus
+`anch5nm`; labels used twice get (1), (2)). The report cover names every run in full.
+
+Peaks: in the nearest-neighbour histograms and the pair correlations, "r = … nm" is written beside the peak of every
+dataset (bin centre of the highest bin; maximum of g(r)), in its colour, without a line; with several datasets the
+leftmost label goes left of its peak, the others right of theirs (`qtft_em.figures.peak_labels`).
+
+Extra pages (after the cover):
+
+| Page | Reports | Content |
+|---|---|---|
+| 3D view (`figures/view3d.py`) | both FIB-SEM modes (reference and comparison), SEM comparison | the whole EM volume (FIB-SEM) and the whole box of the first replica of every run, every Qt a shaded sphere at its centre (EM: equivalent radius of the segmented cage, simulation: Qt radius), coloured by agglomerate, grey = none; all panels at one scale; drawn with matplotlib. FIB-SEM comparisons outline the virtual FIB-SEM volume (dashed red) and show the periodic box shifted so that it lies in the centre |
+| example (`figures/sem_example.py`) | SEM comparison | as page C01 of 04a: the SEM field of view `neuron_sem.EXAMPLE_KEY`, raw and with its curated Qt outlines (colour = agglomerate); per run the virtual field of view with the largest agglomerate among those passing the SEM filter, as Qt profiles of the section and as outlines on grey noise. Needs the raw image and outline file in `data/neuron_sem/raw/` (`datasets.md`); without them the page is left out and the cover says so |
 
 ## FIB-SEM figure set (`qtft_em.figures.fibsem.FIGURES`), the same for both FIB-SEM modes
 

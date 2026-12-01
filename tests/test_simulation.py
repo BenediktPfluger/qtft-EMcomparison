@@ -133,6 +133,6 @@ def test_compare_runs_hek(tmp_path):
     rec = json.loads((out / "comparison.json").read_text())
     assert [r["label"] for r in rec["runs"]] == ["Qt15_Ft60_L2000 (1)", "Qt15_Ft60_L2000 (2)"]
     assert rec["reference_version"] == REF.name and rec["variant"] == "volume"
-    assert (out / "report.pdf").exists() and (out / "figures" / "legend" / "legend.pdf").exists()
+    assert (out / "report_hek_fibsem.pdf").exists() and (out / "figures" / "legend" / "legend.pdf").exists()
     kv = json.loads((out / "runs" / run.name / "key_values.json").read_text())
     assert kv["simulation"]["volume_zyx_nm"] == [2000.0, 2000.0, 2000.0]        # clipped to the box

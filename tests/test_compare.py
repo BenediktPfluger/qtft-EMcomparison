@@ -61,7 +61,7 @@ def test_compare_runs_all_modes(tmp_path):
         assert json.loads((out / m / "comparison.json").read_text())["runs"][0]["qtft_commit"] == "abcdef0"
     assert (out / "summary.pdf").exists() and (out / "neuron_sem" / "comparison_table.csv").exists()
     s = pd.read_csv(out / "summary.csv")
-    assert set(s["mode"]) == {"hek_fibsem", "neuron_fibsem", "neuron_sem"} and "Qt15_Ft60_L5000" in s.columns
+    assert set(s["mode"]) == {"hek_fibsem", "neuron_fibsem", "neuron_sem"} and "simulation" in s.columns
     out2 = compare_runs([run], tmp_path / "cmp2", modes=["hek_fibsem"])
     assert json.loads((out2 / "comparison.json").read_text())["modes_used"] == {"hek_fibsem": [run.name]}
     small = write_params(tmp_path / "small", 2.0, box=4000.0)
@@ -114,6 +114,8 @@ def test_labels_and_colors():
     labels, colors = labels_and_colors(["/x/Qt15_Ft60_L5000_kon1", "/y/Qt15_Ft60_L5000_kon2", "/z/Qt20_Ft80_L4000_k"])
     assert labels == ["Qt15_Ft60_L5000 (1)", "Qt15_Ft60_L5000 (2)", "Qt20_Ft80_L4000"]
     assert colors == [run_color(0), run_color(1), run_color(2)]
+    assert labels_and_colors(["/x/Qt15_Ft60_L5000_kon1"])[0] == ["simulation"]          # one run: no run label
+    assert labels_and_colors(["/x/Qt15_Ft60_L5000_kon1"], labels=["mine"])[0] == ["mine"]
     with pytest.raises(ValueError):
         labels_and_colors(["/a", "/b"], labels=["only one"])
 

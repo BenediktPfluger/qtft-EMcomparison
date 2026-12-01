@@ -124,7 +124,7 @@ class FibsemMode:
 
     def build_reference(self, settings=None, force_segmentation: bool = False, figures: bool = True) -> Path:
         """Build the reference and write it to reference/<version>/ (tables, curves, manifest; figures and
-        report.pdf if figures). Returns the folder."""
+        report_<mode>.pdf if figures). Returns the folder."""
         settings = settings or self.settings_cls()
         labels, cages, seg_info = self.segment(settings, force_segmentation)
         cages = cages.copy()
@@ -168,7 +168,7 @@ class FibsemMode:
         return out
 
     def reference_figures(self, ref_dir) -> Path:
-        """Figures and report.pdf of a reference (the experiment alone)."""
+        """Figures and report_<mode>.pdf of a reference (the experiment alone)."""
         ref_dir = Path(ref_dir)
         man = provenance.read_manifest(ref_dir / "manifest.json")
         s = man["settings"]
@@ -179,7 +179,23 @@ class FibsemMode:
                  + (f"; agglomerates of >= {s['split_min_qt']} Qt split at their necks." if s.get("split_min_qt")
                     else "."),
                  *self._edge_note(s)]
-        return write_figures(datasets((self.label, load_result(ref_dir))), ref_dir, f"{self.label} reference", notes)
+        scenes = [self._em_scene(ref_dir)]
+        return write_figures(datasets((self.label, load_result(ref_dir))), ref_dir, f"{self.label} reference",
+                             self.name, notes, extra_pages=[lambda: self._cube_page(scenes, s)])
+
+    def _em_scene(self, ref_dir):
+        from ..figures.view3d import em_scene
+        kv = load_result(ref_dir)["key_values"]
+        return em_scene(pd.read_csv(Path(ref_dir) / "cages.csv"), kv["volume_zyx_nm"], self.label)
+
+    def _cube_page(self, scenes, s, window: bool = False):
+        from ..figures.view3d import SIM_TEXT, caption, cube_page
+        n = len(scenes)
+        radius = "EM: equivalent radius of the segmented cage" + ("; simulation: Qt radius" if n > 1 else "")
+        sim = (SIM_TEXT + ("; dashed red: its virtual FIB-SEM volume, the box shifted periodically so that it lies in "
+                           "the centre." if window else ".")) if n > 1 else ""
+        cap = caption(radius, s["link_nm"], s["min_qt"], n, sim)
+        return cube_page(scenes, f"{self.label}: 3D view" + (" and simulation" if len(scenes) > 1 else ""), cap)
 
     def _edge_note(self, s: dict) -> list[str]:
         if not s.get("edge_removed"):
@@ -220,7 +236,7 @@ class FibsemMode:
         Every run is read from its EM export (qtft.em_export_run), processed like the experiment with the
         reference's settings (process_run: virtual FIB-SEM volume of the experiment's size by default) and written
         to out_dir/runs/<run name>/; the figures of the experiment and all runs go to out_dir/figures/ and
-        report.pdf; comparison.json records the reference version, the runs and their exports (md5), the settings
+        report_<mode>.pdf; comparison.json records the reference version, the runs and their exports (md5), the settings
         and the commit. labels / colors: one per run (default: runs.labels_and_colors). return_datasets: return
         (out_dir, datasets) for the summary across modes."""
         ref = self.reference_dir(version)
@@ -230,13 +246,18 @@ class FibsemMode:
         vol = exp["key_values"]["volume_zyx_nm"]
         out = Path(out_dir)
         labels, colors = rr.labels_and_colors(run_dirs, labels, colors)
-        sims, runs = [], []
+        from ..figures.view3d import sim_scene
+        sims, runs, scenes = [], [], [self._em_scene(ref)]
         for rd, lab in zip(run_dirs, labels):
             sim = read_run(rd)
             res = process_run(sim, vol, settings, variant, seed)
             save_result(res, out / "runs" / sim.name)
             sims.append(res)
             runs.append(rr.run_record(rd, sim, lab))
+            info = res["key_values"]["simulation"]
+            win = ((info["windows"][sim.replicas[0]]["offset_zyx_nm"], info["volume_zyx_nm"]) if variant == "volume"
+                   else None)
+            scenes.append(sim_scene(sim, lab, settings.link_nm, settings.min_qt, win))
         rr.write_comparison(out, self.name, man, settings.as_dict(), runs, variant=variant, seed=seed)
         notes = [f"Reference {man['version']} ({self.name}); simulation variant '{variant}' (seed {seed}).",
                  rr.runs_line(runs),
@@ -247,5 +268,6 @@ class FibsemMode:
                  "Simulation: whole periodic box, linked groups 75 nm, >= 5 Qt, giant split; percolating groups "
                  "excluded."]
         ds = datasets((self.label, exp), list(zip(labels, sims)), colors)
-        write_figures(ds, out, title or f"{self.label} vs simulation", notes)
+        page = lambda: self._cube_page(scenes, settings.as_dict(), window=variant == "volume")  # noqa: E731
+        write_figures(ds, out, title or f"{self.label} vs simulation", self.name, notes, extra_pages=[page])
         return (out, ds) if return_datasets else out

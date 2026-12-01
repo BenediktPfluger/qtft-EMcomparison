@@ -31,6 +31,8 @@ from .. import statistics as st
 MODE = "neuron_sem"
 MODE_DIR = DATA_DIR / MODE
 SEL_ROOT = MODE_DIR / "colab_selection"
+RAW_DIR = MODE_DIR / "raw"                 # raw SEM images and outline files copied from Drive (example page only)
+EXAMPLE_KEY = "EM2026-209-3/EM2026-209_Cell104_08.tif"     # the SEM FOV of the example page (as old page C01)
 REF_DIR = MODE_DIR / "reference"
 CACHE_DIR = MODE_DIR / "cache"
 CONDITION_ORDER = ["Baseline", "LED", "Glutamate"]
@@ -326,7 +328,7 @@ def statistics(C, s: m2.SemSettings):
 def build_reference(settings: NeuronSemSettings = NeuronSemSettings(), overwrite_cache: bool = False,
                     figures: bool = True) -> Path:
     """Build the SEM reference from a selection and write it to reference/<version>/ (tables, curves, manifest;
-    figures and report.pdf if figures). Returns the folder."""
+    figures and report_neuron_sem.pdf if figures). Returns the folder."""
     t0 = time.time()
     s0 = settings.sem
     SEL, FOV, PART, win = load_selection(settings.selection, s0)
@@ -593,22 +595,24 @@ def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, sec
 
     Every run is cut into virtual sections and analysed like the SEM (process_run); its tables go to
     out_dir/runs/<run name>/, one comparison table per run to out_dir/comparison_table.csv, the SEM figure set with
-    the reference and all runs to out_dir/figures/ and report.pdf; comparison.json records the reference version and
-    its inputs, the runs and their exports (md5), the settings and the commit. labels / colors: one per run (default:
-    runs.labels_and_colors). return_datasets: return (out_dir, datasets) for the summary across modes."""
+    the reference and all runs to out_dir/figures/ and report_neuron_sem.pdf; comparison.json records the reference
+    version and its inputs, the runs and their exports (md5), the settings and the commit. labels / colors: one per
+    run (default: runs.labels_and_colors). return_datasets: return (out_dir, datasets) for the summary across modes."""
     from .. import runs as rr
     from ..datasets import datasets
     from ..figures.sem import FIGURES, key_rows
-    from ..report import make_report, save_panels
+    from ..report import make_report, report_name, save_panels
     from ..simulation import read_run
     ref = reference_dir(version)
     man = provenance.read_manifest(ref / "manifest.json")
     exp = load_reference_dataset(version)
     out = Path(out_dir)
     labels, colors = rr.labels_and_colors(run_dirs, labels, colors)
-    sims, runs, tables = [], [], []
+    from ..figures.view3d import sim_scene
+    sims, runs, tables, scenes = [], [], [], []
     for rd, lab in zip(run_dirs, labels):
         sim = read_run(rd)
+        scenes.append(sim_scene(sim, lab, exp["settings"].sem.link_nm, exp["settings"].sem.min_qt))
         res = process_run(sim, version, section_settings)
         d = out / "runs" / sim.name
         d.mkdir(parents=True, exist_ok=True)
@@ -634,9 +638,61 @@ def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, sec
              "95 % intervals: SEM cells resampled, simulation blocks of 8 sections resampled (one simulated sample)."]
     ds = datasets((exp["label"], exp), list(zip(labels, sims)), colors)
     save_panels(FIGURES, ds, out / "figures")
-    make_report(out / "report.pdf", title or "neuronal SEM vs simulation", notes, FIGURES, ds, key_rows(exp),
-                png_dir=out / "report_pages")
+    has_example = _example_files(exp)[0].exists() and _example_files(exp)[1].exists()
+    if not has_example:
+        notes.append(f"Example page left out: the raw SEM image and outline file of {EXAMPLE_KEY} are not in "
+                     f"{RAW_DIR.relative_to(MODE_DIR.parent.parent)}/ (copy them from Google Drive, docs/datasets.md).")
+    make_report(out / report_name(MODE), title or "neuronal SEM vs simulation", notes, FIGURES, ds, key_rows(exp),
+                png_dir=out / "report_pages",
+                extra_pages=[lambda: _cube_page(scenes, exp["settings"].sem),
+                             lambda: _example_page(exp, sims, labels) if has_example else None])
     return (out, ds) if return_datasets else out
+
+
+def _example_files(exp, key: str = EXAMPLE_KEY):
+    """Raw SEM image and outline file of the example FOV (below RAW_DIR)."""
+    from ..figures import sem_example as se
+    fov = pd.read_csv(SEL_ROOT / exp["settings"].selection / "selection" / "fov_table.csv").set_index("key").loc[key]
+    return se.example_files(RAW_DIR, fov)
+
+
+def _example_page(exp, sims, labels, key: str = EXAMPLE_KEY):
+    """The example page (figures.sem_example) or None if the raw SEM files of the example are missing."""
+    from ..figures import sem_example as se
+    sel = SEL_ROOT / exp["settings"].selection / "selection"
+    fov = pd.read_csv(sel / "fov_table.csv").set_index("key").loc[key]
+    raw, outl = se.example_files(RAW_DIR, fov)
+    if not (raw.exists() and outl.exists()):
+        return None
+    part = pd.read_csv(sel / "particles_with_clusters.csv")
+    part = part[part["Image origin"] == key]
+    sem = dict(img=se.read_image(raw), px_nm=float(fov["px_nm"]), particles=part,
+               outlines=se.read_outlines(outl, part), title=f"SEM {fov['fov_no']} ({fov['original_name']})")
+    virt = []
+    for lab, res in zip(labels, sims):
+        t = res["tables"]
+        k = se.pick_virtual_fov(t["fov_metrics"], t["cluster_metrics"])
+        if k is None:
+            continue
+        f = t["fov_metrics"].set_index("key").loc[k]
+        virt.append(dict(det=t["detections"][t["detections"]["Image origin"] == k], W_nm=float(f["W_nm"]),
+                         H_nm=float(f["H_nm"]), title=f"{lab} {k.removeprefix('sim|')}"))
+    n_cl = int(part.loc[part["cluster_merged"] >= 0, "cluster_merged"].nunique())
+    cap = (f"Top: SEM field of view {fov['fov_no']} ({fov['original_name']}, key {key}; {len(part)} Qt, {n_cl} "
+           f"agglomerate(s)), raw and with the curated Qt outlines; colour = agglomerate (linked groups, 75 nm, ≥ 5 "
+           f"Qt), white = not in one. Below, per run: the virtual field of view (passing the SEM selection filter) "
+           f"with the largest agglomerate: the Qt profiles of the 70 nm section (projected Qt closer than the minimum "
+           f"distance merged), and their outlines coloured alike on a grey noise background (no SEM contrast "
+           f"simulated). Key = replica | section axis | section number.")
+    return se.example_page(sem, virt, cap)
+
+
+def _cube_page(scenes, s):
+    """The simulation boxes in 3D (the SEM has no 3D view); the virtual sections cut them along x, y and z."""
+    from ..figures.view3d import SIM_TEXT, caption, cube_page
+    cap = caption("Qt radius", s.link_nm, s.min_qt, len(scenes),
+                  SIM_TEXT + ". The virtual 70 nm sections are cut through every replica's box along x, y and z.")
+    return cube_page(scenes, "Simulation: 3D view", cap)
 
 
 def dataset_key_values(d: dict) -> dict:
@@ -654,10 +710,10 @@ def dataset_key_values(d: dict) -> dict:
 
 
 def reference_figures(version: str | None = None) -> Path:
-    """The SEM figure set and report.pdf of the reference alone, in reference/<version>/."""
+    """The SEM figure set and report_neuron_sem.pdf of the reference alone, in reference/<version>/."""
     from ..datasets import datasets
     from ..figures.sem import FIGURES, key_rows
-    from ..report import make_report, save_panels
+    from ..report import make_report, report_name, save_panels
     ref = reference_dir(version)
     man = provenance.read_manifest(ref / "manifest.json")
     exp = load_reference_dataset(version)
@@ -670,5 +726,5 @@ def reference_figures(version: str | None = None) -> Path:
              "95 % intervals: cells resampled."]
     ds = datasets((exp["label"], exp))
     save_panels(FIGURES, ds, ref / "figures")
-    return make_report(ref / "report.pdf", "neuronal SEM reference", notes, FIGURES, ds, key_rows(exp),
+    return make_report(ref / report_name(MODE), "neuronal SEM reference", notes, FIGURES, ds, key_rows(exp),
                        png_dir=ref / "report_pages")

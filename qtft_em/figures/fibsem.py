@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..style import GUIDE_LW
+from . import peak_labels, peak_x
 
 QT_SHELL_NM = 42.0          # Qt shell diameter: dotted reference line in the distance plots
 MS = 3                      # scatter marker area (pt²)
@@ -24,6 +25,7 @@ def _step_hist(ax, values, bins, d):
         return
     h, e = np.histogram(values, bins=bins)
     ax.stairs(h / len(values), e, color=d.color, lw=0.8, label=d.label)
+    return peak_x(0.5 * (e[1:] + e[:-1]), h)
 
 
 def _shell_line(ax):
@@ -72,24 +74,23 @@ def p_size_distribution(ax, ds):
 
 
 def p_nn_all(ax, ds):
+    peaks = []
     for d in ds:
         if "nn_all" in d.res:
-            _step_hist(ax, d.res["nn_all"], np.arange(0, 305, 5.0), d)
+            peaks.append((_step_hist(ax, d.res["nn_all"], np.arange(0, 305, 5.0), d), d.color))
     _shell_line(ax)
     ax.set_xlim(0, 300)
+    peak_labels(ax, peaks)
     ax.set_xlabel("nearest Qt, all Qt (nm)")
     ax.set_ylabel("fraction of Qt per bin")
     _legend(ax, ds)
 
 
 def p_nn_inside(ax, ds):
-    for d in ds:
-        _step_hist(ax, d.res["nn_pooled"], np.arange(0, 101, 2.0), d)
-        peak = d.res["key_values"].get("nn_peak_nm")
-        if peak is not None:
-            ax.axvline(peak, color=d.color, lw=GUIDE_LW)
+    peaks = [(_step_hist(ax, d.res["nn_pooled"], np.arange(0, 101, 2.0), d), d.color) for d in ds]
     _shell_line(ax)
     ax.set_xlim(0, 100)
+    peak_labels(ax, peaks)
     ax.set_xlabel("nearest Qt in the agglomerate (nm)")
     ax.set_ylabel("fraction of Qt per bin")
     _legend(ax, ds)
@@ -165,6 +166,7 @@ def p_pair_correlation(ax, ds):
     _shell_line(ax)
     ax.axhline(1, color="0.5", ls="--", lw=GUIDE_LW)
     ax.set_xlim(left=0)
+    peak_labels(ax, [(peak_x(d.res["gr_r_nm"], d.res["gr"]), d.color) for d in ds])
     ax.set_xlabel("$r$ (nm)")
     ax.set_ylabel("$g(r)$ in agglomerates")
     _legend(ax, ds)
@@ -227,10 +229,11 @@ FIGURES = [
     ("size_distribution", "agglomerate sizes",
      "Fraction of agglomerates with a given number of Qt (log-log).", p_size_distribution),
     ("nn_all", "nearest neighbour, all Qt",
-     "Distance of every Qt to the nearest other Qt (fraction per 5 nm bin). Dotted: Qt shell diameter 42 nm.", p_nn_all),
+     "Distance of every Qt to the nearest other Qt (fraction per 5 nm bin); label: peak (bin centre). Dotted: Qt "
+     "shell diameter 42 nm.", p_nn_all),
     ("nn_inside", "nearest neighbour in agglomerates",
      "Distance of every Qt to the nearest Qt of the same agglomerate, agglomerates with ≥ 6 Qt (fraction per 2 nm "
-     "bin); solid line: peak. Dotted: Qt shell diameter 42 nm.", p_nn_inside),
+     "bin); label: peak (bin centre). Dotted: Qt shell diameter 42 nm.", p_nn_inside),
     ("rg_vs_n", "radius of gyration",
      "Radius of gyration (root-mean-square distance of the Qt centres from their centroid) against the number of "
      "Qt of every agglomerate, linear axes.", p_rg_vs_n),
@@ -247,7 +250,7 @@ FIGURES = [
      "Volume of 55 nm spheres / convex hull around the particles, agglomerates with ≥ 10 Qt.", p_packing),
     ("pair_correlation", "pair correlation",
      "g(r) inside agglomerates with ≥ 10 Qt, density = N / hull volume of the centres, pooled. Dotted: 42 nm; "
-     "dashed: g = 1. Finite size pulls g below 1 at large r.", p_pair_correlation),
+     "dashed: g = 1; label: peak. Finite size pulls g below 1 at large r.", p_pair_correlation),
     ("neighbours_within_radius", "neighbours within radius",
      "Mean number of other Qt centres within R of a Qt centre, agglomerates with ≥ 10 Qt; dashed: power-law fit "
      "(slope d_n) over the fit window.", p_neighbours),

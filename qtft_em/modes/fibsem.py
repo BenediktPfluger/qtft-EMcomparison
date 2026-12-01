@@ -347,15 +347,16 @@ def load_result(out_dir) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ figures
-def write_figures(ds, out_dir, title: str, notes=(), png_pages: bool = True):
+def write_figures(ds, out_dir, title: str, mode: str, notes=(), png_pages: bool = True, extra_pages=()):
     """The FIB-SEM figure set for datasets ds (experiment and 0…n runs): every panel in out_dir/figures/ and
-    out_dir/report.pdf (page PNGs in out_dir/report_pages/ if png_pages). Returns the report path."""
+    out_dir/report_<mode>.pdf (page PNGs in out_dir/report_pages/ if png_pages; extra_pages after the cover).
+    Returns the report path."""
     from ..figures.fibsem import FIGURES, KEY_ROWS
-    from ..report import make_report, save_panels
+    from ..report import make_report, report_name, save_panels
     out = Path(out_dir)
     save_panels(FIGURES, ds, out / "figures")
-    return make_report(out / "report.pdf", title, notes, FIGURES, ds, KEY_ROWS,
-                       png_dir=out / "report_pages" if png_pages else None)
+    return make_report(out / report_name(mode), title, notes, FIGURES, ds, KEY_ROWS,
+                       png_dir=out / "report_pages" if png_pages else None, extra_pages=extra_pages)
 
 
 # ------------------------------------------------------------------------------------------------ simulation
