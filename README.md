@@ -13,21 +13,26 @@ The experimental data are processed once into versioned references; a simulation
 the same way and compared with every reference. The package reads the export files of a qtft run
 and never imports qtft.
 
-Status: under construction. Working: the HEK and neuronal FIB-SEM references (`notebooks/01_hek_fibsem.ipynb`,
-`02_neuron_fibsem.ipynb`) and the comparison of qtft runs with them (`hek_fibsem.compare_runs`,
-`neuron_fibsem.compare_runs`); the neuronal SEM reference (`03b_neuron_sem_reference.ipynb`, from the selection of the
-Colab notebook `03a`) and the comparison of runs with it in virtual sections (`neuron_sem.compare_runs`); `compare` / `compare_runs`
-for all modes of a run with a summary (`04_compare_runs.ipynb`).
+## Notebooks
+
+| Notebook | Content |
+|---|---|
+| `01_hek_fibsem.ipynb` | HEK FIB-SEM reference; napari viewer (raw / segmentation) and z video |
+| `02_neuron_fibsem.ipynb` | neuronal FIB-SEM references (all cages, P(correct) ≥ 0.5, ≥ 0.8); viewer and video |
+| `03a_neuron_sem_select_fovs_COLAB.ipynb` | SEM field-of-view selection, on Google Colab (images and outlines on Google Drive) |
+| `03b_neuron_sem_reference.ipynb` | neuronal SEM reference from that selection |
+| `04_compare_runs.ipynb` | comparison of one or several runs with all EM references, with a summary (the same as `05_em_comparison.ipynb` in qtft-lammps) |
 
 ## Layout
 
 | Folder | Content |
 |---|---|
 | `qtft_em/` | the Python package `qtft_em` |
-| `notebooks/` | one notebook per mode (references, viewer, video) and the comparison of runs; `01`, `02`, `03a` (Colab), `03b` so far |
+| `notebooks/` | one notebook per mode (references, viewer, video) and the comparison of runs (`04`) |
 | `data/<mode>/raw/` | experimental input data (not in git) |
+| `data/neuron_sem/colab_selection/<selection>/` | the SEM field-of-view selection made on Colab (`03a`; not in git) |
 | `data/<mode>/reference/<version>/` | the reference of one data version: tables, figures, report (not in git) |
-| `docs/` | installation, datasets, processing and metrics, figures, repository structure |
+| `docs/` | datasets, processing and metrics, figures, repository structure |
 | `tests/` | tests (`pytest -q`; `-m "not slow"` without the experimental data) |
 
 ## Use
@@ -40,7 +45,8 @@ compare(run_dir, seed=1)                      # the virtual sample cut elsewhere
 ```
 
 The run needs its EM export (`qtft.em_export_run(run_dir)` in qtft-lammps); the references are built once with the
-notebooks `01`, `02`, `03b`.
+notebooks `01`, `02`, `03b`. Comparing runs needs only the references (`data/<mode>/reference/`) and the SEM selection
+(`data/neuron_sem/colab_selection/`), about 45 MB; the raw data only for building references, viewer and video.
 
 ## Install
 
