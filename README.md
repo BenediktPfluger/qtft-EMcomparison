@@ -18,7 +18,7 @@ and never imports qtft.
 | Notebook | Content |
 |---|---|
 | `01_hek_fibsem.ipynb` | HEK FIB-SEM reference; napari viewer (raw / segmentation) and z video |
-| `02_neuron_fibsem.ipynb` | neuronal FIB-SEM references (all cages, P(correct) ≥ 0.5, ≥ 0.8); viewer and video |
+| `02_neuron_fibsem.ipynb` | neuronal FIB-SEM reference from the curated mask (optionally the earlier r9 mask with P(correct) variants); viewer and video |
 | `03a_neuron_sem_select_fovs_COLAB.ipynb` | SEM field-of-view selection, on Google Colab (images and outlines on Google Drive) |
 | `03b_neuron_sem_reference.ipynb` | neuronal SEM reference from that selection |
 | `04_compare_runs.ipynb` | comparison of one or several runs with all EM references, with a summary (the same as `05_em_comparison.ipynb` in qtft-lammps) |

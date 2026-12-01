@@ -100,6 +100,24 @@ def test_process_run_box_and_volume(tmp_path):
     assert w["volume_zyx_nm"] == [500, 500, 500] and set(w["windows"]) == {"rep_01", "rep_02"}
 
 
+def test_process_run_edge_removed(tmp_path):
+    """Edge-removed segmentation: Qt whose sphere reaches a window face are dropped, agglomerates with a centre
+    within edge_margin_nm (27.5 + 75 nm) of a face are at the border; without it only a sphere reaching a face."""
+    lone = np.array([[10.0, 1000, 1000]])                       # sphere reaches the x = 0 face
+    near = chain_xyz((40, 500, 500), 6)                         # first centre 40 nm from the face: kept, at the border
+    mid = chain_xyz((800, 1500, 1500), 6)                       # far from every face
+    run = write_export(tmp_path / "r", {"rep_01": np.vstack([lone, near, mid])}, periodic=False)
+    sim = read_run(run)
+    on = process_run(sim, [L, L, L], FibsemModeSettings(split_min_qt=None, edge_removed=True, fibsem=SETTINGS))
+    off = process_run(sim, [L, L, L], FibsemModeSettings(split_min_qt=None, fibsem=SETTINGS))
+    w = on["key_values"]["simulation"]["windows"]["rep_01"]
+    assert w["n_qt_removed_at_faces"] == 1 and w["n_qt"] == 12 and on["key_values"]["n_qt"] == 12
+    assert off["key_values"]["n_qt"] == 13
+    assert sorted(on["table"]["touches_border"].tolist()) == [False, True]
+    assert on["key_values"]["n_agglomerates_touches_border"] == 1
+    assert off["key_values"]["n_agglomerates_touches_border"] == 0
+
+
 REF = REPO_ROOT / "data" / "hek_fibsem" / "reference" / "mask-v2_link75nm-min5_split2800"
 
 

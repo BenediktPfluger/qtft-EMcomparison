@@ -18,19 +18,29 @@ all volumes.
 
 | File | Use |
 |---|---|
+| `glutamate_EMcapsulin_instance_segmentation_curated_20261129_edge-removed.tif` | **curated** instance mask of the Qt cages (default; 989 objects, ids up to 1347, renumbered against r9; every cage touching a face of the volume removed) |
 | `glutamate_EMcapsulin_instance_segmentation_model_r9_fullsize_20261123.tif` | instance mask of the Qt cages (model round 9, ids 1–1336, cytoplasm only, not curated) |
 | `glutamate_EMcapsulin_object_probability_r9_20261124.csv` | P(correct) per object; `id_in_standard_file` = id in the r9 mask |
 | `glutamate_organelle_masks_nucleus_mitochondria_fullsize_20261123.tif` | nucleus and mitochondria (not used yet) |
 | `glutamate_data_corrected_wholepixel_normalised_20261122.tif` | registration-corrected image, the frame of all masks (viewer and video) |
 | `FIB-SEM_neurons_glutamate_raw_imaging_data.tif` | raw image (viewing only) |
 
-References (`notebooks/02_neuron_fibsem.ipynb`): the r9 mask in three variants of the object probability
+References (`notebooks/02_neuron_fibsem.ipynb`): the curated mask, `curated1129_link75nm-min5_split2800` (default;
+985 cages: the 4 objects of 3–9 voxels, curation leftovers, are left out by the 100-voxel speckle threshold). Against
+r9, the curation removed 370 cages: the 95 touching a face of the volume (edge removal) and 275 others, mostly of low
+P(correct) ("not spherical", "too small"); 966 curated cages coincide with an r9 cage, 23 are new or redrawn, 12
+consist of several pieces (one cage each). Because the edge cages are removed, an agglomerate counts as at the border
+if a cage centre lies within 102.5 nm (Qt radius + link distance) of a face; on r9 with its edge cages removed by hand,
+this margin catches every agglomerate that lost a cage. The simulation's virtual volumes remove their Qt touching a
+face the same way (`processing_and_metrics.md`).
+
+The earlier r9 mask (`neuron_fibsem.R9`) in three variants of the object probability
 table, `r9-all_…` (1336 cages), `r9-p0.5_…` (P(correct) ≥ 0.5: 1020 cages) and `r9-p0.8_…` (≥ 0.8: 820 cages). The
 mask centroids equal the positions of the probability table (to 0.05 voxel). Check against the curation handover
 (all r9 cages, DBSCAN 75 nm, min 5): nearest neighbour median 58.7 nm, 57 % in 43 agglomerates (largest 53), 26.5 %
 without another cage within 75 nm, all reproduced.
 
-A curated cage mask will replace the r9 mask: a new `mask_file` and `mask_version` give a new reference version.
+A new mask is a new `mask_file` and `mask_version`, i.e. a new reference version; old versions stay.
 
 ## `neuron_sem`: 2D SEM of glutamate-stimulated neurons
 

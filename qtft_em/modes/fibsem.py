@@ -367,7 +367,9 @@ def process_run(sim, experiment_zyx_nm, rule, variant: str = "volume", seed: int
 
     variant "volume": every replica is seen through one window of the experiment's size (at most the box length per
     axis) at a random position (seed); cages by their centre; agglomerates cut by the window, flagged
-    `touches_border` when a cage sphere reaches a face (as segmented cages reaching the volume face).
+    `touches_border` when a cage sphere reaches a face (as segmented cages reaching the volume face). With
+    rule.edge_removed (edge-removed segmentation) the Qt whose sphere reaches a face are removed first, and an
+    agglomerate is at the border if a centre lies within rule.edge_margin_nm of a face (as in the experiment).
     variant "box": the whole box; links and nearest neighbours across the periodic faces, agglomerates put together
     across them; agglomerates wrapping around the box (percolating) are left out of the geometry.
     Both: linked groups (rule.link_nm, rule.min_qt), giant split (rule.split_min_qt), replicas as bootstrap units,
@@ -390,11 +392,16 @@ def process_run(sim, experiment_zyx_nm, rule, variant: str = "volume", seed: int
             off = random_offset(box, size, np.random.default_rng([seed, k]), sim.periodic)
             _, P = cut_window(P, box, size, off, sim.periodic)
             windows[rep] = {"offset_zyx_nm": off.tolist(), "n_qt": int(len(P))}
+            if rule.edge_removed:                            # as the segmentation: Qt touching a face removed
+                inside = ((P >= r) & (P <= size - r)).all(1)
+                P = P[inside]
+                windows[rep] |= {"n_qt_removed_at_faces": int((~inside).sum()), "n_qt": int(len(P))}
             g = linked_groups(P, rule.link_nm, rule.min_qt)
             agg = g["agglomerate"].to_numpy()
             if rule.split_min_qt:
                 agg = split_giants(P, agg, rule.min_qt, rule.split_min_qt)
-            hit = touches_border(P, agg, np.zeros(3), size, margin_nm=r)
+            hit = touches_border(P, agg, np.zeros(3), size,
+                                 margin_nm=rule.edge_margin_nm if rule.edge_removed else r)
             nn_all.append(m3.nearest_neighbour(P))
             perc = []
         else:

@@ -6,6 +6,11 @@ optionally, a cage selection (`select`, e.g. a P(correct) filter). Everything af
 
     cages → agglomerates (linked groups, giant split) → FIB-SEM analysis → data/<mode>/reference/<version>/
 
+Edge-removed segmentations (`edge_removed`: every cage touching a face of the volume deleted, as in the curated
+neuronal mask): an agglomerate counts as at the border if a cage centre lies within `edge_margin_nm` (Qt radius +
+link distance) of a face, where a cut agglomerate's last cage ends up; the simulation's virtual volumes drop their
+cages touching a face the same way (fibsem.process_run).
+
 Writes files; no matplotlib (figures through modes.fibsem.write_figures).
 """
 
@@ -21,11 +26,14 @@ import tifffile
 from .. import DATA_DIR
 from .. import metrics_3d as m3
 from .. import provenance, segmentation
-from ..agglomerates import LINK_NM, MIN_QT, SPLIT_MIN_QT, linked_groups, split_giants
+from ..agglomerates import LINK_NM, MIN_QT, SPLIT_MIN_QT, linked_groups, split_giants, touches_border
 from ..datasets import datasets
 from ..simulation import read_run
 from .. import runs as rr
 from .fibsem import FibsemSettings, analyse, load_result, process_run, save_result, write_figures
+
+
+QT_RADIUS_NM = 27.5         # Qt radius in the edge margin (simulation; segmented neuronal cages: 27 nm equivalent)
 
 
 @dataclass(frozen=True)
@@ -35,7 +43,14 @@ class FibsemModeSettings:
     link_nm: float = LINK_NM
     min_qt: int = MIN_QT
     split_min_qt: int | None = SPLIT_MIN_QT                 # giant split (None = off)
+    edge_removed: bool = False                              # cages touching a face deleted in the segmentation
     fibsem: FibsemSettings = field(default_factory=FibsemSettings)
+
+    @property
+    def edge_margin_nm(self) -> float:
+        """Border margin of edge-removed segmentations: a cage centre this close to a face marks its agglomerate
+        as cut (the removed cage's centre lies within one radius of the face, its neighbour within one link)."""
+        return QT_RADIUS_NM + self.link_nm
 
     @property
     def rule_tag(self) -> str:
@@ -128,6 +143,9 @@ class FibsemMode:
                                                    settings.voxel_nm, fs.voxel_subsample)
         shape_zyx = labels.shape
         del labels
+        if settings.edge_removed:            # no cage reaches a face: flag by the centres near a face instead
+            volume_nm = np.multiply(shape_zyx, settings.voxel_nm)
+            border = touches_border(P, agg, np.zeros(3), volume_nm, settings.edge_margin_nm).to_dict()
         res = analyse(P, agg, voxels=voxels, border=border, settings=fs)
         res["nn_all"] = m3.nearest_neighbour(P)
         summary = m3.agglomeration_summary(groups)
@@ -159,8 +177,16 @@ class FibsemMode:
                  *self.notes(man),
                  f"Agglomerates: linked groups, centres <= {s['link_nm']:g} nm apart, >= {s['min_qt']} Qt"
                  + (f"; agglomerates of >= {s['split_min_qt']} Qt split at their necks." if s.get("split_min_qt")
-                    else ".")]
+                    else "."),
+                 *self._edge_note(s)]
         return write_figures(datasets((self.label, load_result(ref_dir))), ref_dir, f"{self.label} reference", notes)
+
+    def _edge_note(self, s: dict) -> list[str]:
+        if not s.get("edge_removed"):
+            return []
+        margin = self.settings_cls.from_dict(s).edge_margin_nm
+        return [f"Cages touching a face of the volume removed in the segmentation; agglomerates with a cage centre "
+                f"within {margin:g} nm of a face count as at the border."]
 
     # ---------------------------------------------------------------- viewer and video
     def volumes(self, version: str | None = None, agglomerates: bool = True, excluded: bool = False) -> dict:
@@ -215,7 +241,9 @@ class FibsemMode:
         notes = [f"Reference {man['version']} ({self.name}); simulation variant '{variant}' (seed {seed}).",
                  rr.runs_line(runs),
                  "Simulation processed like the experiment: virtual FIB-SEM volume of the experiment's size (at most "
-                 "the box), linked groups 75 nm, >= 5 Qt, giant split." if variant == "volume" else
+                 "the box), linked groups 75 nm, >= 5 Qt, giant split"
+                 + ("; Qt touching a face of the volume removed, as in the segmentation." if settings.edge_removed
+                    else ".") if variant == "volume" else
                  "Simulation: whole periodic box, linked groups 75 nm, >= 5 Qt, giant split; percolating groups "
                  "excluded."]
         ds = datasets((self.label, exp), list(zip(labels, sims)), colors)

@@ -68,13 +68,17 @@ at 0.6 × the expected cage radius, one core per cage; fallback: peak_local_max 
 table (centroid in voxels and nm, voxels, volume, equivalent diameter). Ported from the HEK pipeline (notebook 01);
 it reproduces its label volume voxel for voxel.
 
-Neuronal FIB-SEM: the r9 instance mask is already one id per cage; the cage table comes from its regions (centroid,
-voxels, volume) and gets P(correct) and the main reason from the object probability table (`id_in_standard_file` =
-mask id). A reference uses all cages or only those with P(correct) ≥ `p_min` (0.5, 0.8); left-out cages are marked
+Neuronal FIB-SEM: the instance mask (curated by default, or r9) is already one id per cage; the cage table comes
+from its regions (centroid, voxels, volume). Objects of fewer than 100 voxels are speckles and left out. With r9, the
+table gets P(correct) and the main reason from the object probability table (`id_in_standard_file` = mask id), and a
+reference uses all cages or only those with P(correct) ≥ `p_min` (0.5, 0.8). Left-out objects are marked
 `included = False` in `cages.csv` and are not part of any metric or voxel.
 
-Agglomerates touching the border of the imaged volume (their voxels reach a face) are flagged
-(`touches_border`); their size and shape are lower bounds.
+Agglomerates touching the border of the imaged volume are flagged (`touches_border`); their size and shape are lower
+bounds. Normally their voxels reach a face. In an edge-removed segmentation (`edge_removed`, the curated neuronal
+mask: every cage touching a face deleted) no cage reaches a face; there an agglomerate is at the border if a cage
+centre lies within `edge_margin_nm` = Qt radius + link distance = 102.5 nm of a face, where the last cage of a cut
+agglomerate ends up. The flag is reported (`n_agglomerates_touches_border`), not used to leave agglomerates out.
 
 ## FIB-SEM analysis (`qtft_em.modes.fibsem.analyse`)
 
@@ -95,7 +99,7 @@ this package never imports qtft. Each run is processed with the settings of the 
 
 | Variant | Processing |
 |---|---|
-| `volume` (default) | every replica seen through one **virtual FIB-SEM volume**: a window of the experiment's size (z, y, x), at most the box length per axis (no periodic copies), at a random position (seed; anywhere in a periodic box, inside the box with walls). Cages by their centre, positions in the window frame. Linked groups (75 nm, ≥ 5 Qt) and giant split as for the experiment; an agglomerate whose cage sphere (simulation radius) reaches a window face is `touches_border`, like a segmented cage reaching the face of the imaged volume. Nearest neighbours inside the window |
+| `volume` (default) | every replica seen through one **virtual FIB-SEM volume**: a window of the experiment's size (z, y, x), at most the box length per axis (no periodic copies), at a random position (seed; anywhere in a periodic box, inside the box with walls). Cages by their centre, positions in the window frame. Linked groups (75 nm, ≥ 5 Qt) and giant split as for the experiment; an agglomerate whose cage sphere (simulation radius) reaches a window face is `touches_border`, like a segmented cage reaching the face of the imaged volume. Against an edge-removed reference, the Qt whose sphere reaches a window face are first removed (as the curation did; counted per window as `n_qt_removed_at_faces`) and the border flag uses the same 102.5 nm centre margin as the experiment. Nearest neighbours inside the window |
 | `box` | the whole box: links and nearest neighbours across the periodic faces (minimum image), agglomerates put together across them; agglomerates wrapping around the box (percolating) are left out of the geometry. No border |
 
 Both: the replicas are the bootstrap units (one replica → errors NaN); the voxel-based metrics use spheres of the
@@ -161,7 +165,7 @@ be larger than the SEM field of view (4.1 µm); in a smaller or walled box it is
 `comparison.json` (`left_out`).
 
 `compare(run, modes=[...])` restricts the comparison to some modes (a mode left out for a run gives a warning). Default
-references: HEK `mask-v2_link75nm-min5_split2800`, neuron FIB-SEM `r9-all_link75nm-min5_split2800`, SEM
+references: HEK `mask-v2_link75nm-min5_split2800`, neuron FIB-SEM `curated1129_link75nm-min5_split2800`, SEM
 `Glutamate_R3_min1cluster_link75nm-min5_cells-min1_edge-excluded`; others with `references={mode: version}`.
 `variant` (`"volume"`, default, or `"box"`, see above; FIB-SEM only) and `seed` (default 0: where the virtual sample is
 cut, i.e. the FIB-SEM windows and the SEM fields of view) go to every mode; the bootstrap seeds stay fixed.

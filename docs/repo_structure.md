@@ -27,7 +27,7 @@ qtft-EMcomparison/
 │       ├── fibsem_mode.py     what both FIB-SEM modes share: settings, build_reference, reference_figures, volumes
 │       │                      for viewer and video, compare_runs (1…n runs against a reference)
 │       ├── hek_fibsem.py      HEK: settings, segmentation of the binary mask (cached)
-│       ├── neuron_fibsem.py   neuron: settings, r9 instance mask + P(correct), P filter
+│       ├── neuron_fibsem.py   neuron: settings (curated mask, edge-removed; r9 + P(correct) filter), speckles
 │       └── neuron_sem.py      SEM reference from a FOV selection of 03a (former 02a), reference report, runs cut
 │                              into virtual sections, comparison table, compare_runs (former 04a)
 ├── notebooks/
@@ -47,11 +47,11 @@ qtft-EMcomparison/
 | Path | Content | Written by | In git |
 |---|---|---|---|
 | `raw/` | experimental input data | copied by hand | no |
-| `segmentation/mask-<version>_<md5>/cage_labels.tif` | uint16 cage label volume of one mask (HEK; one folder per mask version and first 8 md5 digits of the mask file; the neuron uses its r9 mask) | `hek_fibsem.segment()` | no |
-| `segmentation/[mask-…/]cages.csv` | one row per cage: label, centroid (voxel, nm), voxels, volume, equivalent diameter (neuron: + `p_correct`, `main_reason`) | `segment()` of the mode | no |
-| `segmentation/[mask-…/]segmentation.json` | inputs (path, size, md5), settings, counts, commit; the cache is reused while inputs and settings match | `segment()` of the mode | no |
+| `segmentation/mask-<version>_<md5>/cage_labels.tif` | uint16 cage label volume of one mask (HEK; one folder per mask version and first 8 md5 digits of the mask file; the neuron uses its instance mask in `raw/`) | `hek_fibsem.segment()` | no |
+| `segmentation/<mask folder>/cages.csv` | one row per cage: label, centroid (voxel, nm), voxels, volume, equivalent diameter (neuron: + `p_correct`, `main_reason`) | `segment()` of the mode | no |
+| `segmentation/<mask folder>/segmentation.json` | inputs (path, size, md5), settings, counts, commit; the cache is reused while inputs and settings match | `segment()` of the mode | no |
 | `reference/<version>/manifest.json` | inputs with md5, all settings, segmentation counts, volume shape, date, commit | `build_reference()` | no |
-| `reference/<version>/cages.csv` | cage table + `included` (selection, e.g. P filter) and, for included cages, `component`, `component_size`, `agglomerate`, `agglomerated`, `isolated` | `build_reference()` | no |
+| `reference/<version>/cages.csv` | cage table + `included` (selection: speckles, P filter) and, for included cages, `component`, `component_size`, `agglomerate`, `agglomerated`, `isolated` | `build_reference()` | no |
 | `reference/<version>/agglomerates.csv` | one row per agglomerate: size, centre, extent, NN, R_g, κ², axis ratios, eigenvalues (centres and voxels), packing, `touches_border` | `build_reference()` | no |
 | `reference/<version>/size_distribution.csv` | agglomerates per size | `build_reference()` | no |
 | `reference/<version>/fractal_dimensions.csv` | D_f, d_n, d_m with errors, error method, fit window | `build_reference()` | no |
@@ -65,7 +65,9 @@ The `manifest.json` of a FIB-SEM reference also records `labels_file`, the cage 
 | `reference/<version>/report_pages/` | the report pages as PNG (quick look) | `reference_figures()` | no |
 | `media/*.mp4` | raw / segmentation videos | notebook, `video.raw_vs_segmentation()` | no |
 
+Neuron segmentation folders: `segmentation/<mask version>_<md5>/` (e.g. `curated1129_…`, `r9_…`).
 Reference version names: HEK `mask-<mask version>_link<link distance>nm-min<min Qt>[_split<split size>]`; neuron
+`<mask version>_link…` (e.g. `curated1129_link75nm-min5_split2800`), with a probability table
 `<mask version>-<all | p<P min>>_link…` (e.g. `r9-p0.5_link75nm-min5_split2800`).
 
 The references (`reference/`) are not in git for now: they contain data derived from unpublished experiments (cage positions, agglomerates, figures). They are rebuilt by the notebooks.
