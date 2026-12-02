@@ -498,7 +498,7 @@ def process_run(sim, version: str | None = None, section_settings=None) -> dict:
     from .. import sectioning as sc
     if not sim.periodic:
         raise NotImplementedError("virtual sections need a periodic box")
-    ss = section_settings or sc.SectionSettings()
+    ss = (section_settings or sc.SectionSettings()).resolved(2 * sim.radius_nm)
     ref_settings = settings_of(version)
     s = ref_settings.sem
     ref = reference_dir(version)
@@ -526,7 +526,7 @@ def process_run(sim, version: str | None = None, section_settings=None) -> dict:
                 unit_kind=unit_kind, n_units=int(F.unit.nunique()), min_replicas=int(s.min_cells_for_stats),
                 sections=ss.as_dict(), qt_per_um3=sim.params.get("qt_per_um3"),
                 effective_thickness_nm=ss.effective_thickness)
-    return dict(kind="sim", F=F, C=None, CL=CLs, Q=Q[["unit", "nn_nm", "diam_nm"]], arrays=arrays, settings=ref_settings,
+    return dict(kind="sim", F=F, C=None, CL=CLs, Q=Q[["unit", "nn_nm", "diam_nm"]], arrays=arrays, settings=ref_settings, ss=ss,
                 info=info, tables=dict(fov_metrics=FOV, detections=DET, qt_in_fovs=QT, cluster_metrics=CL))
 
 
@@ -645,7 +645,8 @@ def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, sec
         res["table"].to_csv(d / "comparison_table.csv", index=False)
         res["key_values"] = key_values_of(res["table"], "sim")
         tables.append(res["table"].assign(run=lab, run_name=sim.name))
-        methods.append(dict(label=lab, sim=sim, tables=res["tables"], shape_diameter_nm=res["info"]["shape_diameter_nm"]))
+        methods.append(dict(label=lab, sim=sim, tables=res["tables"], shape_diameter_nm=res["info"]["shape_diameter_nm"],
+                            ss=res["ss"]))
         sims.append(res)
         runs.append(rr.run_record(rd, sim, lab, **res["info"]))
     exp["key_values"] = key_values_of(tables[0], "sem") if tables else {}

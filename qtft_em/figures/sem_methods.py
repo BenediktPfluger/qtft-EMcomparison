@@ -103,7 +103,7 @@ def page_worked_sections(run, label, ss, W_nm, H_nm):
               f"this section's field of view (orange), the {T:g} nm section (orange band) and the extent of the field "
               f"of view along the horizontal axis (black bar above; two bars if it wraps around the box). Right: close-up at "
               f"true scale of the {CLOSE_NM / 1000:g} µm of the window column with the most counted Qt: every Qt as a {2 * R:g} nm circle at its true depth; filled orange = "
-              f"counted (at least {ss.min_cap_nm:g} nm of it inside the section, i.e. its centre inside), open = "
+              f"counted (its cut inside the section at least {ss.min_profile_nm:g} nm wide), open = "
               f"outside or only touching the section. The counted layer is {ss.effective_thickness:g} nm thick, not "
               f"{T + 2 * R:g} nm (section + Qt diameter, which would count every Qt the section touches).", 0.055)
     return fig
@@ -230,10 +230,11 @@ def page_2d_vs_3d_and_detection(run, label, ss):
     ax.set_ylabel("detections")
     sd = run.get("shape_diameter_nm")
     _cap(fig, f"S07. Detection rule. Left: position of the counted Qt centres across the {T:g} nm section (0–{T:g} nm "
-              f"= inside); with a minimum cap of {ss.min_cap_nm:g} nm a centre may lie up to {reach:g} nm outside. "
-              f"Right: profile diameter of the detections (widest cut of the {ss.qt_diameter_nm:g} nm sphere inside "
-              "the section; a centre inside the section gives the full diameter; merged detections: the largest of "
-              "their Qt)." + (f" The agglomerate shape measures use these profiles scaled to the median diameter of "
+              f"= inside); a Qt counts if its cut is at least {ss.min_profile_nm:g} nm wide, so a centre may lie up "
+              f"to {reach:.1f} nm outside. "
+              f"Right: profile diameter of the detections (widest cut inside the section of the Qt, "
+              f"{ss.qt_diameter_nm:g} nm; a centre inside the section gives the full diameter, one outside a smaller "
+              "cap; merged detections: the largest of their Qt)." + (f" The agglomerate shape measures use these profiles scaled to the median diameter of "
                               f"the curated SEM outlines ({sd:.1f} nm)." if sd else ""), 0.24)
     return fig
 
@@ -245,10 +246,11 @@ def write_methods(path, runs, ss, W_nm, H_nm, png_dir=None) -> Path:
     k = 0
     with style(), PdfPages(path) as pdf:
         for run in runs:
-            for make in (lambda: page_worked_sections(run, run["label"], ss, W_nm, H_nm),
+            rs = run.get("ss", ss)                                   # the run's settings (its Qt diameter)
+            for make in (lambda: page_worked_sections(run, run["label"], rs, W_nm, H_nm),
                          lambda: page_gallery(run, run["label"], W_nm, H_nm),
-                         lambda: page_distributions(run, run["label"], ss),
-                         lambda: page_2d_vs_3d_and_detection(run, run["label"], ss)):
+                         lambda: page_distributions(run, run["label"], rs),
+                         lambda: page_2d_vs_3d_and_detection(run, run["label"], rs)):
                 fig = make()
                 pdf.savefig(fig)
                 k += 1

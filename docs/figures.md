@@ -85,4 +85,4 @@ Strip panels show SEM per FOV and per cell, then every run per virtual FOV; curv
 | `size_vs_rg_fit` | Qt per agglomerate against R_g, log-log, with D = 1/ν |
 | `rg_vs_size` | R_g against Qt per agglomerate, **linear axes**; dashed: R_g = a n^ν with ν |
 | `area_fraction_vs_size` | Qt area fraction against Qt per agglomerate (not at the border); dashed: c n^β with β and 1 − 2/D |
-| `profile_diameters` | Qt profile diameters |
+| `profile_diameters` | Qt profile diameters: SEM outlines; simulation: the widest cut inside the section of the counted Qt (the diameter, or 40 nm up to it for a centre outside) |

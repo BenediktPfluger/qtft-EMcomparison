@@ -147,8 +147,9 @@ every section treated like one SEM image, with the settings of the SEM reference
 
 | Step | Definition |
 |---|---|
-| sections | 70 nm thick, parallel to the box faces (x, y, z), laid end to end; a Qt counts if its centre lies in the section (`min_cap_nm` = R; smaller values widen the section by R − min_cap) |
-| profile | widest cut of the Qt sphere inside the section (55 nm for a centre inside) |
+| sections | 70 nm thick, parallel to the box faces (x, y, z), laid end to end; every Qt has the run's diameter (2 × export radius) |
+| counting rule | a Qt counts if its widest cut inside the section is at least `min_profile_nm` = 40 nm (the SEM shows hardly any outlines below it: 2.9 % under 40 nm, p5 42.3 nm), i.e. its centre lies up to √(R² − 20²) outside the section: 17.4 nm for a 53 nm Qt, a cap of 9.1 nm inside, a counted layer of 105 nm and about 50 % more Qt per µm² than "centre inside". `SectionSettings.legacy()` is the rule of 03a (55 nm, centre inside) |
+| profile | widest cut of the Qt inside the section: the full diameter for a centre inside the section (about two thirds of the counted Qt), 40 nm up to the diameter for a centre outside |
 | field of view | one per section, exactly the SEM frame (1024 × 725 px at the median SEM pixel size, 4088 × 2894 nm), at a random position in the periodic section plane; the box must be larger than the frame |
 | detections | projected Qt closer than the minimum distance of the SEM random reference (30.6 nm) are one detection at their mean position |
 | metrics | those of the SEM (metrics_2d), whole frame counted; shape measures with the profiles scaled to the median diameter of the SEM outlines (50.6 nm) |

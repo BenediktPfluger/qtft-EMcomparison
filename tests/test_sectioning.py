@@ -14,12 +14,13 @@ from qtft_em import REPO_ROOT  # noqa: E402
 from qtft_em import metrics_2d as m2  # noqa: E402
 from qtft_em import sectioning as sc  # noqa: E402
 
-SS = sc.SectionSettings()
+SS = sc.SectionSettings.legacy()                    # the rule of 03a (55 nm, centre inside)
 
 
 def test_section_settings():
     assert SS.reach == 0.0 and SS.effective_thickness == 70.0
-    assert sc.SectionSettings(min_cap_nm=10.0).effective_thickness == pytest.approx(70 + 2 * 17.5)
+    assert sc.SectionSettings.legacy(min_profile_nm=40.0).effective_thickness == pytest.approx(
+        70 + 2 * np.sqrt(27.5 ** 2 - 20 ** 2))
 
 
 def test_cut_section_geometry():
@@ -29,7 +30,7 @@ def test_cut_section_geometry():
     assert in_sec.tolist() == [True, True, False, False, True]          # centre inside [0, 70)
     assert idx.tolist() == [0, 1] and np.allclose(uv, [[100, 100], [200, 200]])   # index 4 outside the window
     assert np.allclose(prof, 55.0)                                        # centre inside: full profile
-    wide = sc.SectionSettings(min_cap_nm=17.5)                            # reach 10 nm
+    wide = sc.SectionSettings.legacy(min_profile_nm=2 * np.sqrt(27.5 ** 2 - 10 ** 2))   # reach 10 nm
     idx, _, depth, prof, _ = sc.cut_section(P, L, "x", 0, 0.0, 0.0, 600.0, 500.0, wide)
     assert idx.tolist() == [0, 1, 2, 3] and depth[3] == pytest.approx(-5.0)   # wraps below the lower face
     assert prof[2] == pytest.approx(2 * np.sqrt(27.5 ** 2 - 1.0)) and prof[0] == 55.0
@@ -75,7 +76,7 @@ def test_reproduce_legacy_03a_04a(tmp_path):
     table = pd.read_csv(LEG / "lammps_simulation_sem_export" / "sem_qt_positions.csv", keep_default_na=False,
                         na_values={"wall_gap_nm": [""]})
     meta = json.loads((LEG / "lammps_simulation_sem_export" / "sem_metadata.json").read_text())
-    res = sem.process_run(SimRun(tmp_path, table, meta))
+    res = sem.process_run(SimRun(tmp_path, table, meta), section_settings=sc.SectionSettings.legacy())
     T = OLD / "03_sections" / "tables"
     for name, new in (("fov_metrics", res["tables"]["fov_metrics"]), ("cluster_metrics", res["tables"]["cluster_metrics"]),
                       ("qt_in_fovs", res["tables"]["qt_in_fovs"]),
@@ -98,3 +99,22 @@ def test_reproduce_legacy_03a_04a(tmp_path):
     for c in [c for c in old.columns if c in new.columns and old[c].dtype.kind in "fi"]:
         assert np.allclose(m[c + "_old"].astype(float), m[c + "_new"].astype(float), rtol=1e-9, atol=1e-12,
                            equal_nan=True), c
+
+
+def test_profile_rule_for_53_nm():
+    """A 53 nm Qt counts if its cut is >= 40 nm: centres up to 17.4 nm outside, profiles 40–53 nm, about two
+    thirds of them the full 53 nm (centre inside)."""
+    rng = np.random.default_rng(0)
+    L = np.array([3000.0] * 3)
+    t = pd.DataFrame({"replica": "rep_01", "particle_id": np.arange(4000), "cluster": 0, "cluster_size_qt": 1,
+                      **dict(zip(["x_nm", "y_nm", "z_nm"], (rng.uniform(0, 3000, (4000, 3))).T))})
+    ss = sc.SectionSettings().resolved(53.0)
+    assert ss.qt_diameter_nm == 53.0 and ss.reach == pytest.approx(17.385, abs=1e-3)
+    _, _, QT = sc.sections(t, L, 2000.0, 1500.0, 4.0, None, ss)
+    p = QT.profile_nm.to_numpy()
+    assert p.min() >= 40.0 - 1e-9 and p.max() <= 53.0 + 1e-9
+    assert np.mean(np.isclose(p, 53.0)) == pytest.approx(70 / ss.effective_thickness, abs=0.03)
+    with pytest.raises(ValueError):
+        sc.sections(t, L, 2000.0, 1500.0, 4.0, None, sc.SectionSettings(min_profile_nm=60.0).resolved(53.0))
+    with pytest.raises(ValueError):
+        sc.sections(t, L, 2000.0, 1500.0, 4.0, None, sc.SectionSettings())   # diameter not resolved

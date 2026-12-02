@@ -3,9 +3,11 @@
 Ported from the SEM pipeline (notebook 03a, virtual sections) without changing what it computes:
 
 1. Sections parallel to the box faces (x, y, z), `section_nm` thick, laid end to end (a series of physically separate
-   sections). A Qt counts if its centre lies inside the section widened by R − `min_cap_nm` on each side
-   (min_cap_nm = R: centre inside the section). Its image position is its centre; its profile diameter is the widest
-   cut of the sphere inside the section.
+   sections). Every Qt has the run's diameter. Its profile diameter is the widest cut of the sphere inside the
+   section; a Qt counts if that profile is at least `min_profile_nm` (40 nm: the SEM shows hardly any outlines below
+   it), i.e. its centre lies inside the section widened by √(R² − (min_profile_nm / 2)²) on each side
+   (min_profile_nm = the diameter: centre inside, the rule of 03a, `SectionSettings.legacy()`). Its image position
+   is its centre.
 2. One field of view per section of exactly the SEM frame (1024 × 725 px at the SEM pixel size), at a random position
    in the periodic section plane.
 3. Projected Qt closer than `merge_nm` are one detection (the segmentation cannot separate them), at their mean
@@ -19,7 +21,7 @@ Units of resampling: the replicas, or with fewer than 5 replicas blocks of `bloc
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -37,8 +39,9 @@ IDX = {"x": 0, "y": 1, "z": 2}
 class SectionSettings:
     """Settings of the virtual sections (defaults of notebook 03a)."""
     section_nm: float = 70.0              # section thickness
-    qt_diameter_nm: float = 55.0          # Qt diameter in the simulation (2 x the export radius)
-    min_cap_nm: float = 27.5              # minimum Qt cap inside the section (27.5 = R: centre inside the section)
+    qt_diameter_nm: float | None = None   # Qt diameter in the simulation; None: 2 x the run's export radius
+    min_profile_nm: float = 40.0          # a Qt counts if its cut inside the section is at least this wide
+                                          # (= the diameter: centre inside, the rule of 03a)
     axes: tuple = ("x", "y", "z")         # section normals
     block_sections: int = 8               # consecutive sections per resampling block (8 x 70 nm = 560 nm)
     seed: int = 0                         # window positions
@@ -50,10 +53,20 @@ class SectionSettings:
     def as_dict(self) -> dict:
         return asdict(self)
 
+    @classmethod
+    def legacy(cls, **kw) -> "SectionSettings":
+        """The rule of notebook 03a: 55 nm Qt counted with the centre inside the section, profile = the diameter."""
+        return cls(**{"qt_diameter_nm": 55.0, "min_profile_nm": 55.0, **kw})
+
+    def resolved(self, qt_diameter_nm: float) -> "SectionSettings":
+        """These settings with the run's Qt diameter, unless one is set."""
+        return self if self.qt_diameter_nm is not None else replace(self, qt_diameter_nm=float(qt_diameter_nm))
+
     @property
     def reach(self) -> float:
         """A centre may lie this far outside the section (R − min_cap)."""
-        return self.qt_diameter_nm / 2 - self.min_cap_nm
+        R = self.qt_diameter_nm / 2
+        return float(np.sqrt(max(R ** 2 - (self.min_profile_nm / 2) ** 2, 0.0)))
 
     @property
     def effective_thickness(self) -> float:
@@ -64,7 +77,8 @@ def cut_section(P, L, axis, k, u0, v0, W_nm, H_nm, ss: SectionSettings):
     """Qt of one section and its FOV window. P: (n, 3) centres (x, y, z) in [0, L) (periodic). Section k along `axis`
     covers [k T, (k+1) T); a Qt counts if its centre lies in [k T − reach, (k+1) T + reach] (periodic). Window
     [u0, u0 + W) × [v0, v0 + H) in the plane, wrapped. Returns indices, window coordinates (nm), depth of the centre
-    below the section's lower face, profile diameter, and the mask of Qt in the whole section plane."""
+    below the section's lower face, profile diameter (widest cut inside the section), and the mask of Qt in the
+    whole section plane."""
     T, R, reach = ss.section_nm, ss.qt_diameter_nm / 2, ss.reach
     a, (pu, pv) = IDX[axis], (IDX[PLANE[axis][0]], IDX[PLANE[axis][1]])
     La, Lu, Lv = L[a], L[pu], L[pv]
@@ -105,8 +119,10 @@ def sections(table: pd.DataFrame, box_xyz, W_nm, H_nm, px_nm, merge_nm, ss: Sect
     box = np.asarray(box_xyz, float)
     if max(W_nm, H_nm) > box.min():
         raise ValueError(f"the virtual FOV ({W_nm:.0f} x {H_nm:.0f} nm) is larger than the box ({box.min():.0f} nm)")
-    if ss.min_cap_nm > min(ss.qt_diameter_nm, ss.section_nm):
-        raise ValueError("min_cap_nm larger than the Qt or the section allows")
+    if ss.qt_diameter_nm is None:
+        raise ValueError("SectionSettings.qt_diameter_nm not set: use ss.resolved(run diameter)")
+    if not 0 < ss.min_profile_nm <= ss.qt_diameter_nm:
+        raise ValueError("min_profile_nm must lie between 0 and the Qt diameter")
     n_sec = {a: int(box[IDX[a]] // ss.section_nm) for a in ss.axes}
     replicas = sorted(table.replica.unique())
     qt_rows, det_rows, sec_rows = [], [], []
