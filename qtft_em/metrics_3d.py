@@ -165,15 +165,16 @@ def packing_fraction(P, radii) -> tuple[float, float, float]:
 
 # ------------------------------------------------------------------------------------------------ Rg vs N
 def fit_rg(n, rg) -> tuple[float, float, float]:
-    """OLS fit log N = D_f log Rg + c0: (D_f, c0, slope SE); SE NaN with 2 points, all NaN with fewer."""
+    """Fractal dimension from R_g = a N^nu, fitted on log R_g against log N (N exact, the scatter in R_g; fits.py):
+    (D_f = 1/nu, c0 with N = e^c0 R_g^D_f, SE of D_f = SE(nu)/nu²); SE NaN with 2 points, all NaN with fewer."""
+    from .fits import power_fit
     n, rg = np.asarray(n, float), np.asarray(rg, float)
-    if len(n) >= 3:
-        (Df, c0), cov = np.polyfit(np.log(rg), np.log(n), 1, cov=True)
-        return float(Df), float(c0), float(np.sqrt(cov[0, 0]))
-    if len(n) == 2:
-        Df, c0 = np.polyfit(np.log(rg), np.log(n), 1)
-        return float(Df), float(c0), np.nan
-    return np.nan, np.nan, np.nan
+    if len(n) < 2:
+        return np.nan, np.nan, np.nan
+    nu, b, se = power_fit(n, rg)
+    if not np.isfinite(nu) or nu <= 0:
+        return np.nan, np.nan, np.nan
+    return float(1 / nu), float(-b / nu), float(se / nu**2) if np.isfinite(se) else np.nan
 
 
 # ------------------------------------------------------------------------------------------------ homogeneity

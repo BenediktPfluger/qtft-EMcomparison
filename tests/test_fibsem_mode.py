@@ -38,7 +38,7 @@ def test_analyse_outputs(result):
     kv = result["key_values"]
     assert kv["n_agglomerates"] == len(result["table"]) >= 1
     assert {"Df", "dn", "dm", "nn_median_nm", "gr_peak_nm"} <= set(kv)
-    assert set(result["fractal"]["quantity"]) == {"D_f", "d_n", "d_m"}
+    assert set(result["fractal"]["quantity"]) == {"D_f", "nu", "tau", "beta", "d_n", "d_m"}
     assert result["table"]["Rg_nm"].notna().all()
 
 
@@ -87,6 +87,7 @@ def test_video(tmp_path):
 
 # ---------------------------------------------------------------------------- legacy reproduction (slow)
 LEGACY = REPO_ROOT / "legacy" / "hek_fibsem"
+CHANGED = {"Df", "Df_err_stat", "Df_replica_mean", "Df_replica_sd"}   # D_f fitted the other way round than the legacy
 
 
 @pytest.mark.slow
@@ -106,7 +107,7 @@ def test_reproduce_legacy_hek():
             if len(g) >= 10:
                 P = g[["z_nm", "y_nm", "x_nm"]].to_numpy()
                 ext.append(np.linalg.norm(P.max(0) - P.min(0)))
-    s = FibsemSettings(r_max_nm=1.3 * max(ext))                 # the legacy grid, shared by both datasets
+    s = FibsemSettings(r_max_nm=1.3 * max(ext), nr_fit=(11, 26), mr_fit=(5, 26))   # the legacy grid and windows
     cages = tifffile.imread(LEGACY / "data/fibsem/fibsem_encapsulin_labels.tif")
     sizes = fib["cluster"].value_counts()
     vox, border = group_voxels(cages, fib["label"], fib["cluster"], sizes.index[sizes >= s.shape_min])
@@ -127,7 +128,7 @@ def test_reproduce_legacy_hek():
         compared = 0
         for k, v in res["key_values"].items():
             o = old.get(rename.get(k, k), "missing")
-            if o == "missing":
+            if o == "missing" or k in CHANGED:
                 continue
             compared += 1
             assert (o is None and v is None) or np.allclose(o, v, rtol=1e-9, atol=1e-9), (name, k, o, v)

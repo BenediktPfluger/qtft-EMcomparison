@@ -128,3 +128,22 @@ def test_statistics():
     n = 3 * rg**2
     assert bootstrap_fit_units(n, rg, ["a", "a", "b", "b", "c", "c"], ["a", "b", "c"], 50) == pytest.approx(0, abs=1e-9)
     assert spread([1.0, 3.0, np.nan]) == (2.0, pytest.approx(np.sqrt(2)), 2)
+
+
+def test_trend_fits_and_plateau_window():
+    from qtft_em import fits
+    rng = np.random.default_rng(1)
+    N = np.round(np.geomspace(10, 2000, 200))
+    Rg = 30 * N**0.45 * np.exp(rng.normal(0, 0.25, len(N)))
+    nu, _, _ = fits.power_fit(N, Rg)
+    assert abs(nu - 0.45) < 0.03                                  # R_g on N: unbiased
+    Df, c0, _ = m.fit_rg(N, Rg)
+    assert np.isclose(Df, 1 / nu)
+    k = rng.zipf(2.5, 3000)
+    tail = fits.powerlaw_tail(k)
+    assert abs(tail["tau"] - 2.5) < 0.15 and tail["kmin"] <= 3
+    R = np.geomspace(42, 5000, 45)
+    curve = np.where(R < 120, (R / 120) ** 3, (R / 120) ** 2.1) / (1 + (R / 1500) ** 2.1)
+    i0, i1 = fits.plateau_window(R, m.local_slope(curve, R), 120, 1500, 1.7, 0.25)
+    assert R[i1] / R[i0] >= 1.7 and 120 <= R[i0] < R[i1] <= 1500
+    assert fits.plateau_window(R, m.local_slope(curve, R), 120, 180, 1.7, 0.25) is None    # range too short

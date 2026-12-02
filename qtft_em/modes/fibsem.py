@@ -36,8 +36,12 @@ class FibsemSettings:
     r_min_nm: float = 42.0                  # within-radius curves: log-spaced R grid
     r_max_nm: float = 5000.0                # fixed grid (the legacy grid depended on the datasets compared)
     n_r: int = 45
-    nr_fit: tuple = (11, 26)                # fit windows (datapoint indices, inclusive) - to be decided
-    mr_fit: tuple = (5, 26)
+    nr_fit: tuple | None = None             # fit windows (datapoint indices, inclusive); None: automatic, see below
+    mr_fit: tuple | None = None
+    window_lo_nn: float = 2.0               # automatic window: from window_lo_nn x the NN peak in agglomerates
+    window_hi_rg: float = 2.0               # up to window_hi_rg x the median R_g of the large agglomerates,
+    window_min_span: float = 1.7            # spanning at least this factor in R,
+    window_tol: float = 0.25                # local slope within ± this of its median; else d_n, d_m not defined
     window_jitter: int = 3
     n_bootstrap: int = 500
     boot_seed: int = 0
@@ -167,12 +171,14 @@ def analyse(points, labels, *, unit=None, units=None, voxels: dict | None = None
     else:
         Df_err = Df_se
 
+    trends = trend_fits(table.loc[gids], rg_fit, unit_of if by_replica else None, s)
+
     # phase 5: homogeneity on large agglomerates
     large = [g for g in gids if sizes[g] >= s.large_min and g in hull]
     exts = [float(np.linalg.norm(groups[g].max(0) - groups[g].min(0))) for g in large]
     res = dict(table=table, size_distribution=size_dist, nn_pooled=nn_pooled, nn_inside=nn_inside, sizes=sizes,
                large=large, excluded=sorted(exset), by_replica=by_replica, unit_of=unit_of, units=units,
-               rg=rg, rg_fit=rg_fit, Df=Df, c0=c0, Df_err=Df_err, Df_err_ols=Df_se, Df_unit=Df_unit,
+               rg=rg, rg_fit=rg_fit, Df=Df, c0=c0, Df_err=Df_err, Df_err_ols=Df_se, Df_unit=Df_unit, trends=trends,
                median_extent_nm=float(np.median(exts)) if exts else 0.0, max_extent_nm=max(exts) if exts else 0.0,
                R=R, settings=s.as_dict())
     edges = s.gr_edges
@@ -186,13 +192,15 @@ def analyse(points, labels, *, unit=None, units=None, voxels: dict | None = None
             res["gr_unit"][u] = np.divide(o, e, out=np.full(len(mid), np.nan), where=e > 0)
 
     lg = {g: groups[g] for g in large}
+    limits = (s.window_lo_nn * _peak(nn_pooled, s.nn_bins),
+              s.window_hi_rg * float(table.loc[large, "Rg_nm"].median()) if large else np.nan)
     if large:
         prof, w, pid = m3.neighbours_within_radius(lg, R)
-        _within(res, "neighbours", prof, w, pid, R, s.nr_fit, s)
+        _within(res, "neighbours", prof, w, pid, R, s.nr_fit, s, limits)
     vol_per_voxel = s.voxel_nm**3 * s.voxel_subsample
     prof, w, pid = m3.volume_within_radius(lg, voxels, R, vol_per_voxel)
     if len(pid) and (prof.sum(0) > 0).sum() >= 2:
-        _within(res, "volume", prof, w, pid, R, s.mr_fit, s)
+        _within(res, "volume", prof, w, pid, R, s.mr_fit, s, limits)
 
     res["nn_peak_nm"] = _peak(nn_pooled, s.nn_bins)
     res["gr_peak_nm"] = _gr_peak(gr, edges, s.gr_bin_nm)
@@ -211,22 +219,73 @@ def analyse(points, labels, *, unit=None, units=None, voxels: dict | None = None
     return res
 
 
-def _within(res, key, profiles, weights, ids, R, window, s: FibsemSettings) -> None:
-    """Pooled within-radius curve, its fitted slope, bootstrap error, window diagnostic, per-unit slopes."""
+def trend_fits(t: pd.DataFrame, rg_fit: pd.DataFrame, unit_of, s: FibsemSettings) -> dict:
+    """Trends of the agglomerates (fits.py), each with a 95 % interval from resampling replicas (unit_of given) or
+    agglomerates: nu of R_g = a N^nu (the agglomerates of the D_f fit), the size-distribution tail tau with k_min
+    (all agglomerates), beta of packing fraction = c N^beta (N >= df_min_n)."""
+    from .. import fits
+    out = {}
+
+    def ci(stat, idx):
+        u = None if unit_of is None else [unit_of[g] for g in idx]
+        lo, hi, _ = fits.resampled(stat, len(idx), u, n_boot=s.n_bootstrap, seed=s.boot_seed)
+        return lo, hi
+
+    n, r = rg_fit["n_qt"].to_numpy(float), rg_fit["Rg_nm"].to_numpy(float)
+    nu, b, _ = fits.power_fit(n, r)
+    lo, hi = ci(lambda i: fits.power_fit(n[i], r[i])[0], list(rg_fit.index))
+    out["nu"] = dict(value=nu, intercept=b, ci_lo=lo, ci_hi=hi, n=len(n))
+    k = t["n_qt"].to_numpy(float)
+    tail = fits.powerlaw_tail(k)
+    if np.isfinite(tail["tau"]):
+        kmin = tail["kmin"]
+        lo, hi = ci(lambda i: fits._tau_mle(np.round(k[i][k[i] >= kmin]).astype(int), kmin)
+                    if (k[i] >= kmin).sum() >= 2 else np.nan, list(t.index))
+    else:
+        lo = hi = np.nan
+    out["tau"] = dict(value=tail["tau"], kmin=tail["kmin"], n=tail["n_tail"], ci_lo=lo, ci_hi=hi, ks=tail["ks"])
+    pk = t[(t["n_qt"] >= s.df_min_n)].dropna(subset=["packing_fraction"]) if "packing_fraction" in t else t.iloc[:0]
+    pn, pv = pk["n_qt"].to_numpy(float), pk["packing_fraction"].to_numpy(float)
+    beta, c, _ = fits.power_fit(pn, pv) if len(pk) else (np.nan, np.nan, np.nan)
+    lo, hi = ci(lambda i: fits.power_fit(pn[i], pv[i])[0], list(pk.index)) if len(pk) >= 3 else (np.nan, np.nan)
+    out["beta"] = dict(value=beta, intercept=c, ci_lo=lo, ci_hi=hi, n=len(pk))
+    return out
+
+
+def _within(res, key, profiles, weights, ids, R, window, s: FibsemSettings, limits=(np.nan, np.nan)) -> None:
+    """Pooled within-radius curve, its fitted slope, bootstrap error, window diagnostic, per-unit slopes. window:
+    fixed indices, or None for the automatic window (fits.plateau_window between `limits` in nm); without a valid
+    window the slope is NaN (no scaling range)."""
+    from ..fits import plateau_window
     C = profiles.sum(0) / weights.sum()
-    mask, i0, i1 = m3.fit_window(len(R), window)
-    out = {"curve": C, "local_slope": m3.local_slope(C, R), "fit_mask": mask, "i0": i0, "i1": i1,
-           "slope": m3.loglog_slope(np.log(R), np.where(mask, C, np.nan)), "n_agglomerates": len(ids)}
+    ls = m3.local_slope(C, R)
+    if window is not None:
+        mask, i0, i1 = m3.fit_window(len(R), window)
+        how = "fixed"
+    else:
+        found = plateau_window(R, ls, *limits, s.window_min_span, s.window_tol) if np.all(np.isfinite(limits)) else None
+        how = "auto" if found else "none"
+        i0, i1 = found if found else (None, None)
+        mask = np.zeros(len(R), bool)
+        if found:
+            mask[i0:i1 + 1] = True
+    slope = m3.loglog_slope(np.log(R), np.where(mask, C, np.nan)) if mask.sum() >= 2 else np.nan
+    out = {"curve": C, "local_slope": ls, "fit_mask": mask, "i0": i0, "i1": i1, "slope": slope,
+           "n_agglomerates": len(ids), "window": how, "limits_nm": [float(v) for v in limits]}
     if res["by_replica"]:
         Pu, Wu = per_unit(profiles, weights, ids, res["unit_of"], res["units"])
         out["err_boot"] = bootstrap_slope_se(Pu, Wu, R, mask, s.n_bootstrap, s.boot_seed)
-        out["slope_unit"] = {u: (m3.loglog_slope(np.log(R), np.where(mask, Pu[k] / Wu[k], np.nan)) if Wu[k] > 0
-                                 else np.nan) for k, u in enumerate(res["units"])}
+        out["slope_unit"] = {u: (m3.loglog_slope(np.log(R), np.where(mask, Pu[k] / Wu[k], np.nan))
+                                 if Wu[k] > 0 and mask.sum() >= 2 else np.nan) for k, u in enumerate(res["units"])}
     else:
         out["err_boot"] = bootstrap_slope_se(profiles, weights, R, mask, s.n_bootstrap, s.boot_seed)
-    starts = np.arange(0, max(1, i1 - m3.MIN_FIT_LEN + 2))
-    sv = m3.slope_vs_start(C, R, i1, starts)
-    out.update(starts=starts, slope_vs_start=sv, err_window=m3.window_systematic(starts, sv, i0, s.window_jitter))
+    if i0 is None:
+        out.update(starts=np.zeros(0, int), slope_vs_start=np.zeros(0), err_window=np.nan)
+    else:
+        starts = np.arange(0, max(1, i1 - m3.MIN_FIT_LEN + 2))
+        sv = m3.slope_vs_start(C, R, i1, starts)
+        out.update(starts=starts, slope_vs_start=sv,
+                   err_window=m3.window_systematic(starts, sv, i0, s.window_jitter))
     res[key] = out
 
 
@@ -235,11 +294,21 @@ def fractal_table(res) -> pd.DataFrame:
     rep = res["by_replica"]
     sp = res.get("spread", {})
     nan3 = (np.nan,) * 3
-    rows = [dict(quantity="D_f", method="Rg vs N ensemble (OLS)", value=res["Df"], err_stat=res["Df_err"],
+    rows = [dict(quantity="D_f", method="1/nu, R_g = a N^nu (OLS of log R_g on log N)", value=res["Df"], err_stat=res["Df_err"],
                  err_method="replica bootstrap" if rep else "OLS slope SE", err_ols=res["Df_err_ols"],
                  err_window=np.nan, n_agglomerates=len(res["rg_fit"]),
                  replica_mean=sp.get("Df", nan3)[0], replica_sd=sp.get("Df", nan3)[1],
                  n_replicas_used=sp.get("Df", nan3)[2])]
+    tr = res.get("trends", {})
+    for sym, key, method in (("nu", "nu", "R_g = a N^nu (OLS of log R_g on log N), N >= df_min_n"),
+                             ("tau", "tau", "size tail P(k) ~ k^-tau, k >= k_min (ML, k_min by KS distance)"),
+                             ("beta", "beta", "packing fraction = c N^beta (OLS on logs), N >= df_min_n")):
+        if key in tr:
+            v = tr[key]
+            rows.append(dict(quantity=sym, method=method, value=v["value"], ci_lo=v["ci_lo"], ci_hi=v["ci_hi"],
+                             err_method="replica bootstrap" if rep else "agglomerate bootstrap",
+                             n_agglomerates=v["n"], intercept=v.get("intercept", np.nan),
+                             kmin=v.get("kmin", np.nan)))
     R = res["R"]
     for sym, key, k2, method in (("d_n", "neighbours", "dn", "neighbours within radius N(R)"),
                                  ("d_m", "volume", "dm", "volume within radius M(R)")):
@@ -251,7 +320,10 @@ def fractal_table(res) -> pd.DataFrame:
                          err_method="replica bootstrap" if rep else "agglomerate bootstrap", err_ols=np.nan,
                          err_window=c["err_window"], n_agglomerates=c["n_agglomerates"],
                          replica_mean=sp_k[0], replica_sd=sp_k[1], n_replicas_used=sp_k[2],
-                         fit_i0=c["i0"], fit_i1=c["i1"], fit_R0_nm=R[c["i0"]], fit_R1_nm=R[c["i1"]]))
+                         window=c["window"], window_limits_nm=c["limits_nm"],
+                         fit_i0=np.nan if c["i0"] is None else c["i0"], fit_i1=np.nan if c["i1"] is None else c["i1"],
+                         fit_R0_nm=np.nan if c["i0"] is None else R[c["i0"]],
+                         fit_R1_nm=np.nan if c["i1"] is None else R[c["i1"]]))
     return pd.DataFrame(rows)
 
 
@@ -278,13 +350,18 @@ def key_values(res) -> dict:
         "median_large_extent_nm": _num(res["median_extent_nm"]),
         "Df": _num(res["Df"]), "Df_err_stat": _num(res["Df_err"]),
     }
+    for q, v in res.get("trends", {}).items():
+        kv[q], kv[f"{q}_ci"] = _num(v["value"]), [_num(v["ci_lo"]), _num(v["ci_hi"])]
+        if q == "tau":
+            kv["tau_kmin"] = v["kmin"]
     for key, k2 in (("neighbours", "dn"), ("volume", "dm")):
         c = res.get(key)
         if c is not None:
             kv[k2] = _num(c["slope"])
             kv[f"{k2}_err_stat"] = _num(c["err_boot"])
             kv[f"{k2}_err_window"] = _num(c["err_window"])
-            kv[f"{k2}_fit_R_nm"] = [_num(res["R"][c["i0"]]), _num(res["R"][c["i1"]])]
+            kv[f"{k2}_fit_R_nm"] = None if c["i0"] is None else [_num(res["R"][c["i0"]]), _num(res["R"][c["i1"]])]
+            kv[f"{k2}_window"] = c["window"]
     if "touches_border" in t.columns:
         kv["n_agglomerates_touches_border"] = int(t["touches_border"].sum())
     for q, (mean, sd, k) in res.get("spread", {}).items():

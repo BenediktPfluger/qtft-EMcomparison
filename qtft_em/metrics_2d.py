@@ -12,7 +12,7 @@ come from generators passed in (no module state).
 | `point_metrics` | per frame: counted Qt and agglomerates, NN histogram, g(r) numerator / denominator, linking sweep |
 | `fov_metrics` | point_metrics of the image and the mean of N_RANDOM random placements of the same number of Qt |
 | `cluster_shape` | per agglomerate: R_g, max diameter, elongation, hull area, Qt area fraction, coordination, NN inside |
-| `fractal_fit` | slope of log n against log R_g with a resampled 95 % interval |
+| `fractal_fit` | size–R_g dimension D = 1/nu, R_g = a n^nu fitted on log R_g against log n, resampled 95 % interval |
 
 The statistics of 02a (intervals, comparisons) are in statistics.py.
 
@@ -344,13 +344,19 @@ def near_outer_border(xy, frames, edge):
 
 
 def fractal_fit(d: pd.DataFrame, s: SemSettings, rng: np.random.Generator, unit: str = "cell_id") -> dict:
-    """Slope of log(n) on log(R_g); 95 % interval from resampling units (cells; simulation: replicas or blocks)."""
-    out = dict(n_clusters=len(d), n_cells=d[unit].nunique(), df=np.nan, intercept=np.nan, df_lo=np.nan, df_hi=np.nan)
+    """Size–R_g dimension D = 1/nu from R_g = a n^nu, fitted on log(R_g) against log(n) (n exact, the scatter in R_g;
+    fits.py); intercept: n = e^intercept R_g^D. 95 % interval from resampling units (cells; simulation: replicas or
+    blocks)."""
+    out = dict(n_clusters=len(d), n_cells=d[unit].nunique(), df=np.nan, intercept=np.nan, df_lo=np.nan, df_hi=np.nan,
+               nu=np.nan, nu_lo=np.nan, nu_hi=np.nan)
     d = d[d.rg_nm > 0]
     if len(d) < s.fractal_min_clusters or d.n_qt.max() < s.fractal_min_size_range * d.n_qt.min():
         return out
-    x, y = np.log(d.rg_nm.to_numpy()), np.log(d.n_qt.to_numpy())
-    out["df"], out["intercept"] = np.polyfit(x, y, 1)
+    x, y = np.log(d.n_qt.to_numpy(float)), np.log(d.rg_nm.to_numpy())
+    nu, b = np.polyfit(x, y, 1)
+    if nu <= 0:
+        return out
+    out.update(nu=nu, df=1 / nu, intercept=-b / nu)
     cells = d[unit].to_numpy()
     uc = np.unique(cells)
     if len(uc) >= s.min_cells_for_stats:
@@ -360,5 +366,9 @@ def fractal_fit(d: pd.DataFrame, s: SemSettings, rng: np.random.Generator, unit:
             ii = np.concatenate([idx[u] for u in rng.choice(uc, len(uc))])
             if len(np.unique(x[ii])) > 1:
                 sl.append(np.polyfit(x[ii], y[ii], 1)[0])
-        out["df_lo"], out["df_hi"] = np.percentile(sl, [2.5, 97.5])
+        sl = np.asarray(sl)
+        out["nu_lo"], out["nu_hi"] = np.percentile(sl, [2.5, 97.5])
+        pos = sl[sl > 0]
+        if len(pos):
+            out["df_lo"], out["df_hi"] = np.percentile(1 / pos, [2.5, 97.5])
     return out

@@ -38,8 +38,8 @@ def bootstrap_slope_se(profiles, weights, R, fit_mask, n_boot: int, seed: int = 
 
 
 def bootstrap_fit_units(n, rg, unit, units, n_boot: int, seed: int = 0) -> float:
-    """Unit bootstrap of D_f: resample whole units (replicas) and refit log N against log Rg on their pooled
-    agglomerates. n, rg, unit: one entry per agglomerate."""
+    """Unit bootstrap of D_f: resample whole units (replicas) and refit log R_g against log N on their pooled
+    agglomerates (D_f = 1/slope). n, rg, unit: one entry per agglomerate."""
     n, rg, unit = np.asarray(n, float), np.asarray(rg, float), np.asarray(unit)
     units = list(units)
     if len(units) < 2 or len(n) < 3:
@@ -49,8 +49,9 @@ def bootstrap_fit_units(n, rg, unit, units, n_boot: int, seed: int = 0) -> float
     slopes = np.full(n_boot, np.nan)
     for b in range(n_boot):
         idx = np.concatenate([rows[units[k]] for k in rng.integers(0, len(units), len(units))])
-        if len(idx) >= 3 and len(np.unique(rg[idx])) > 1:
-            slopes[b] = np.polyfit(np.log(rg[idx]), np.log(n[idx]), 1)[0]
+        if len(idx) >= 3 and len(np.unique(n[idx])) > 1:
+            nu = np.polyfit(np.log(n[idx]), np.log(rg[idx]), 1)[0]          # R_g = a N^nu, D_f = 1/nu (fits.py)
+            slopes[b] = 1 / nu if nu > 0 else np.nan
     return float(np.nanstd(slopes))
 
 

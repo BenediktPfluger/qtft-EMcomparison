@@ -108,7 +108,9 @@ def test_reproduce_legacy_02a():
     same(pd.read_csv(T / "particle_metrics.csv"), pd.read_csv(out / "particle_metrics.csv"))
     same(pd.read_csv(T / "summary_per_condition.csv"), pd.read_csv(out / "summary.csv"))
     fo, fn = pd.read_csv(T / "fractal_dimension.csv"), pd.read_csv(out / "fractal_dimension.csv")
-    assert np.allclose(fo[["n_clusters", "df", "intercept"]].to_numpy(float), fn[["n_clusters", "df", "intercept"]].to_numpy(float))
+    assert np.allclose(fo["n_clusters"], fn["n_clusters"])          # same agglomerates; the fit is turned round since
+    ok = np.isfinite(fn["nu"])                                        # the legacy (log R_g on log n, D = 1/nu)
+    assert ok.any() and np.allclose(fn.loc[ok, "df"], 1 / fn.loc[ok, "nu"])
     old = pickle.loads(next((LEG / "_cache").glob("fov_metrics_*.pkl")).read_bytes())
     new = pickle.loads(next(sem.CACHE_DIR.glob("fov_metrics_*.pkl")).read_bytes())
 
