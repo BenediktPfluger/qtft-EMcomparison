@@ -43,7 +43,7 @@ qtft-EMcomparison/
 │   └── 04_compare_runs.ipynb  compare runs with all their EM references
 ├── data/                      experimental data and references (see below)
 ├── legacy/                    old pipelines with their data and results (local only)
-├── docs/                      install, datasets, processing and metrics, figures, this file
+├── docs/                      datasets, processing and metrics, figures, this file (installation: README)
 └── tests/                     pytest; `-m "not slow"` without the legacy data
 ```
 
@@ -61,14 +61,14 @@ qtft-EMcomparison/
 | `reference/<version>/size_distribution.csv` | agglomerates per size | `build_reference()` | no |
 | `reference/<version>/fractal_dimensions.csv` | D_f, d_n, d_m with errors, error method, fit window | `build_reference()` | no |
 | `reference/<version>/key_values.json` | headline numbers | `build_reference()` | no |
-
-The `manifest.json` of a FIB-SEM reference also records `labels_file`, the cage label volume it was built from
-(viewer and video use it).
 | `reference/<version>/curves/*.csv` | NN distances (all Qt, inside agglomerates), g(r), neighbours and volume within radius with local slope and fit window | `build_reference()` | no |
 | `reference/<version>/figures/<name>/` | every figure as a 45 × 40 mm panel (PDF, SVG, PNG) | `reference_figures()` | no |
 | `reference/<version>/report_<mode>.pdf` | cover with key values, 3D view of the imaged volume, all figures with captions | `reference_figures()` | no |
 | `reference/<version>/report_pages/` | the report pages as PNG (quick look) | `reference_figures()` | no |
 | `media/*.mp4` | raw / segmentation videos | notebook, `video.raw_vs_segmentation()` | no |
+
+The `manifest.json` of a FIB-SEM reference also records `labels_file`, the cage label volume it was built from
+(viewer and video use it).
 
 Neuron segmentation folders: `segmentation/<mask version>_<md5>/` (e.g. `curated1129_…`, `r9_…`).
 Reference version names: HEK `mask-<mask version>_link<link distance>nm-min<min Qt>[_split<split size>]`; neuron
@@ -113,7 +113,7 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 
 | Path in `out_dir` | Content |
 |---|---|
-| `comparison.json` | reference version, inputs and commit; every run with its qtft commit and sections (pixel size, merge distance, shape diameter, number of virtual FOVs, passing the filter), export md5 and label; settings; date and commit |
+| `comparison.json` | reference version, inputs and commit; every run with its qtft commit and sections (pixel size, merge distance, shape diameter, number of virtual FOVs, passing the filter), resampling unit of its intervals (`unit_kind`: `replica` from 5 replicas on, else `block`; `n_units`), export md5 and label; settings; date and commit |
 | `comparison_table.csv` | the comparison table of every run (column `run`): SEM median and 95 % interval (FOVs and cells), simulation median and interval, difference, KS D, Wasserstein |
 | `methods_neuron_sem.pdf`, `methods_pages/` | the methods report: how every run is cut into sections (S01–S07 of 03a) |
 | `runs/<run name>/` | `fov_metrics.csv` (every virtual FOV, with the `qt_in_*` columns), `detections.csv`, `qt_in_fovs.csv` (every Qt with its true 3D cluster), `cluster_metrics.csv`, `comparison_table.csv` |
