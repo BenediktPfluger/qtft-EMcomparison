@@ -314,6 +314,26 @@ def _intervals(o, s, L):
     return [(o, min(o + s, L))] + ([(0.0, o + s - L)] if o + s > L else [])
 
 
+def densities(em: dict, res: dict, n_box: dict) -> pd.DataFrame:
+    """Qt per µm³ of the EM (included cages / imaged volume) and of every replica: in its volume, counted like the EM
+    (the Qt analysed, after the removal at the faces of an edge-removed segmentation), and in its whole box
+    (n_box: replica -> Qt in the box). One row per dataset: label, offset (µm, z / y / x), Qt analysed, removed at
+    faces, density in the volume and in the box."""
+    info = res["key_values"]["simulation"]
+    box = np.asarray(info["box_zyx_nm"], float)
+    vol = np.asarray(info.get("volume_zyx_nm", box), float)
+    wins = info.get("windows", {})
+    em_n = int(em["cages"]["included"].astype(bool).sum())
+    rows = [dict(label=em["label"], offset=None, analysed=em_n, removed=None,
+                 rho_volume=em_n / (np.prod(np.asarray(em["volume_zyx_nm"], float)) / 1e9), rho_box=None)]
+    for rep, pr in res["per_replica"].items():
+        w = wins.get(rep)
+        rows.append(dict(label=rep, offset=None if w is None else list(w["offset_zyx_nm"]), analysed=pr["n_qt"],
+                         removed=None if w is None else w.get("n_qt_removed_at_faces", 0),
+                         rho_volume=pr["n_qt"] / (np.prod(vol) / 1e9), rho_box=n_box[rep] / (np.prod(box) / 1e9)))
+    return pd.DataFrame(rows)
+
+
 def page_volumes(em: dict, run: dict):
     """F04: the window of every replica in its box (three projections), Qt counts and densities."""
     res, sim = run["res"], run["sim"]
@@ -343,21 +363,11 @@ def page_volumes(em: dict, run: dict):
         ax.set_yticks([0, box[v]], ["0", f"{box[v] / 1000:.1f}"], fontsize=5)
         ax.set_title(f"{name} projection of the box", fontsize=6, loc="left")
     em_vol = np.prod(np.asarray(em["volume_zyx_nm"], float)) / 1e9
-    em_n = int(em["cages"]["included"].astype(bool).sum())
-    em_rho = em_n / em_vol
-    rows = [[em["label"], "–", em_n, "–", f"{em_rho:.0f}", "–"]]
-    rho_win, rho_box = [], []
-    box_um3 = np.prod(box) / 1e9
-    for rep in reps:
-        n_box = len(sim.positions(rep))
-        w = wins.get(rep)
-        n_win = res["per_replica"][rep]["n_qt"]
-        removed = (w or {}).get("n_qt_removed_at_faces", 0)
-        rho = (n_win + removed) / (np.prod(vol) / 1e9)
-        rho_win.append(rho)
-        rho_box.append(n_box / box_um3)
-        rows.append([rep, "–" if w is None else " / ".join(_um(o) for o in w["offset_zyx_nm"]), n_win,
-                     removed if w else "–", f"{rho:.0f}", f"{n_box / box_um3:.0f}"])
+    D = densities(em, res, {rep: len(sim.positions(rep)) for rep in reps})
+    em_rho, rho_win, rho_box = D["rho_volume"].iloc[0], D["rho_volume"].iloc[1:], D["rho_box"].iloc[1:]
+    dash = lambda v, f="{}": "–" if v is None or (isinstance(v, float) and np.isnan(v)) else f.format(v)  # noqa: E731
+    rows = [[r.label, "–" if r.offset is None else " / ".join(_um(o) for o in r.offset), r.analysed,
+             dash(r.removed), f"{r.rho_volume:.0f}", dash(r.rho_box, "{:.0f}")] for r in D.itertuples()]
     tab = fig.add_axes((0.07, 0.36, 0.55, 0.26))
     tab.axis("off")
     t = tab.table(cellText=rows, colLabels=["", "offset z / y / x (µm)", "Qt analysed", "removed at faces",
@@ -383,8 +393,9 @@ def page_volumes(em: dict, run: dict):
                f"other side). " if variant == "volume" else
                "Variant 'box': every replica's whole periodic box is analysed. ")
          + f"Table: Qt analysed per replica, the Qt removed at the faces (edge-removed segmentation) and the Qt "
-           f"density in the volume (before the removal) and in the whole box, against the EM (included cages / "
-           f"imaged volume, {em_vol:.1f} µm³). The EM volume holds the cell's cytoplasm and other structures, the "
+           f"density in the volume and in the whole box, against the EM (included cages / imaged volume, "
+           f"{em_vol:.1f} µm³). The density in the volume counts like the EM: the Qt analysed, after the removal at "
+           f"the faces, as the segmentation has no cages touching a face. The EM volume holds the cell's cytoplasm and other structures, the "
            f"simulation only cytoplasm: equal densities mean an equal number of Qt per volume, not an equal "
            f"cytoplasmic concentration.", 0.33)
     return fig
