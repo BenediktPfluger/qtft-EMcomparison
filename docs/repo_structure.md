@@ -24,6 +24,8 @@ qtft-EMcomparison/
 │   ├── figures/sem.py         the SEM figure set (from 04a) and the key values of its report cover
 │   ├── figures/__init__.py    peak labels of the distance plots
 │   ├── figures/view3d.py      3D page: EM volume and simulation boxes, Qt as spheres coloured by agglomerate
+│   ├── figures/spheres.py     shaded spheres as an image (numpy renderer, orthographic view) for 3D page and close-ups
+│   ├── figures/closeups.py    FIB-SEM comparison page: agglomerates of about the same size, EM and every run side by side
 │   ├── figures/sem_example.py SEM example page: raw SEM image, curated outlines, virtual fields of view
 │   ├── figures/fibsem_methods.py FIB-SEM methods report (F01–F05): segmentation, linking, edges, virtual volumes, fits
 │   ├── figures/sem_methods.py SEM methods report (S01–S07 of 03a): worked sections, gallery, per-axis spread, 2D vs 3D
@@ -84,7 +86,7 @@ The references (`reference/`) are not in git for now: they contain data derived 
 | `comparison.json` | reference version, its inputs (md5) and commit; every run (name, folder, qtft commit, frame step and time, replicas, export md5, legend label); settings; variant and seed; date and qtft_em commit |
 | `runs/<run name>/` | the processed run, the same files as a reference (`agglomerates.csv`, `size_distribution.csv`, `fractal_dimensions.csv`, `key_values.json` with a `simulation` entry: variant, frame, box, window size and position per replica, densities; `curves/`) |
 | `figures/<name>/` | every figure with the experiment and all runs (45 × 40 mm panels); `figures/legend/` the run legend (several runs) |
-| `report_<mode>.pdf` | cover with the key values of the experiment and every run, 3D view (EM volume and the box of every run), all figures with captions |
+| `report_<mode>.pdf` | cover with the key values of the experiment and every run, 3D view (EM volume and the box of every run), agglomerates of about the same size side by side, all figures with captions |
 | `report_pages/` | the report pages as PNG |
 | `methods_<mode>.pdf`, `methods_pages/` | the methods report (`figures/fibsem_methods.py`): F01 segmentation (one slice of the FIB-SEM with the cage outlines, cage sizes), then per run F02 linking rule, F03 edges, F04 virtual volumes and densities per replica, F05 per-replica values and fit windows |
 

@@ -442,6 +442,7 @@ def process_run(sim, experiment_zyx_nm, rule, variant: str = "volume", seed: int
                   excluded=excluded, particle_radius_nm=r, settings=settings)
     res["nn_all"] = np.concatenate(nn_all)
     res["per_replica"], res["example"] = per_replica, example     # in memory only (methods report), not saved
+    res["points"], res["labels"] = P, lab                         # in memory only (agglomerate close-ups)
     summary = m3.agglomeration_summary(pd.concat(groups, ignore_index=True))
     p = sim.params
     info = {"run_name": sim.name, "variant": variant, "seed": seed, "frame": sim.meta["frame"],

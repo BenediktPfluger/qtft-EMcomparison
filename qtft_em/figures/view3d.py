@@ -1,5 +1,6 @@
 """3D views for the reports: the whole EM volume and the whole simulation box, every Qt a shaded sphere at its centre,
-coloured by agglomerate (grey: not in an agglomerate), drawn back to front with matplotlib (no screen needed).
+coloured by agglomerate (grey: not in an agglomerate), rendered as an image (spheres.py, orthographic, back to front,
+no screen needed).
 
 All panels of a page share one scale (nm per point), so the EM volume and the simulation box can be compared by
 eye. In the simulation box, the virtual FIB-SEM volume of the comparison is outlined.
@@ -62,56 +63,46 @@ def centre_window(points, box_nm, offset_nm, size_nm):
     return np.mod(np.asarray(points, float) - off + new_off, box), new_off
 
 
-def _pt_per_um(ax, fig, centre):
-    """Points per µm of the (orthographic) view at this axes: the projected length of a unit step along each axis,
-    corrected for its foreshortening."""
-    from mpl_toolkits.mplot3d import proj3d
-    e, a = np.radians(ELEV), np.radians(AZIM)
-    view = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
-    M = ax.get_proj()
-    p0 = ax.transData.transform(proj3d.proj_transform(*centre, M)[:2])
-    k = []
-    for i in range(3):
-        u = np.zeros(3)
-        u[i] = 1.0
-        f = np.sqrt(max(1 - view[i] ** 2, 0.0))
-        if f > 0.3:
-            p1 = ax.transData.transform(proj3d.proj_transform(*(centre + u), M)[:2])
-            k.append(np.hypot(*(p1 - p0)) / f)
-    return float(np.median(k)) * 72 / fig.dpi
+RENDER_DPI = 400                     # resolution of the sphere images (pixels per inch of the page)
 
 
-def _draw(ax, fig, sc: Scene, span_um: float):
-    """One scene; the box aspect is the volume over span_um, so every panel of a page has the same scale."""
+def _edges(view, vol):
+    """The 12 box edges [0, vol] (x y z) in plane coordinates: (the three at the farthest corner, the others)."""
+    corners = np.array(list(product(*[(0.0, v) for v in vol])))
+    uv, depth = view.plane(corners), view.depth(corners)
+    far = int(np.argmax(depth))
+    pairs = [(a, b) for a in range(8) for b in range(a + 1, 8) if np.count_nonzero(corners[a] != corners[b]) == 1]
+    seg = lambda ab: uv[list(ab)]                                                       # noqa: E731
+    return [seg(p) for p in pairs if far in p], [seg(p) for p in pairs if far not in p]
+
+
+def _draw(ax, sc: Scene, view, um_per_inch: float, size_in):
+    """One scene: shaded spheres (spheres.draw) in the box, all panels at um_per_inch."""
+    from matplotlib.collections import LineCollection
+    from . import spheres
     xyz = np.asarray(sc.points, float).reshape(-1, 3)[:, ::-1] / 1000.0          # µm, x y z
     vol = np.asarray(sc.volume_nm, float)[::-1] / 1000.0
     r = np.broadcast_to(np.asarray(sc.radius_nm, float), (len(xyz),)) / 1000.0
-    col = _colours(sc.agglomerate)
-    ax.set_proj_type("ortho")
-    ax.view_init(ELEV, AZIM)
-    ax.set_xlim(0, vol[0])
-    ax.set_ylim(0, vol[1])
-    ax.set_zlim(0, vol[2])
-    ax.set_box_aspect(vol / span_um, zoom=0.95)
-    ax.set_axis_off()
-    _box_edges(ax, np.zeros(3), vol, color="0.25", lw=0.4)
+    hidden, front = _edges(view, vol)
+    ax.add_collection(LineCollection(hidden, colors="0.6", linewidths=0.4, zorder=1))
+    spheres.draw(ax, view.plane(xyz), r, _colours(sc.agglomerate), view.depth(xyz), RENDER_DPI / um_per_inch)
+    ax.add_collection(LineCollection(front, colors="0.25", linewidths=0.4, zorder=3))
     for off, size in sc.windows:
         lo = np.asarray(off, float)[::-1] / 1000.0
-        _box_edges(ax, lo, lo + np.asarray(size, float)[::-1] / 1000.0, color="#c0392b", lw=0.6, ls="--")
-    k = _pt_per_um(ax, fig, vol / 2)
-    e, a = np.radians(ELEV), np.radians(AZIM)
-    view = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
-    order = np.argsort(xyz @ view)                                              # back to front
-    s = (2 * r[order] * k) ** 2
-    c = col[order]
-    ax.scatter(*xyz[order].T, s=s, c=c, edgecolors=c * 0.55, linewidths=0.15, depthshade=False)
-    hl = xyz[order] + 0.25 * r[order, None] * np.array([-view[1], view[0], 0.6])   # highlight, upper left
-    ax.scatter(*hl.T, s=s * 0.15, c=np.minimum(c * 0.35 + 0.65, 1), lw=0, depthshade=False)
+        h, f = _edges(view, np.asarray(size, float)[::-1] / 1000.0)
+        ax.add_collection(LineCollection([s + view.plane(lo) for s in h + f], colors="#c0392b", linewidths=0.6,
+                                         linestyles="--", zorder=4))
+    corners = view.plane(np.array(list(product(*[(0.0, v) for v in vol]))))
+    cu, cv = (corners.min(0) + corners.max(0)) / 2
+    ax.set_xlim(cu - size_in[0] * um_per_inch / 2, cu + size_in[0] * um_per_inch / 2)
+    ax.set_ylim(cv - size_in[1] * um_per_inch / 2, cv + size_in[1] * um_per_inch / 2)
+    ax.set_axis_off()
     ax.set_title(sc.title, fontsize=7, loc="left")
 
 
 def cube_page(scenes: list[Scene], title: str, caption: str):
     """A4 page with the scenes one below the other (two columns from four scenes), all at one scale."""
+    from .spheres import View
     n = len(scenes)
     if not n:
         return None
@@ -122,11 +113,18 @@ def cube_page(scenes: list[Scene], title: str, caption: str):
     top, bottom = 0.94, 0.10
     h = (top - bottom) / rows
     w = 0.92 / cols
-    span = max(float(np.max(sc.volume_nm)) for sc in scenes) / 1000.0
+    view = View(ELEV, AZIM)
+    size_in = (w * A4[0] * 0.96, (h - 0.03) * A4[1])
+    extents = []
+    for sc in scenes:
+        vol = np.asarray(sc.volume_nm, float)[::-1] / 1000.0
+        uv = view.plane(np.array(list(product(*[(0.0, v) for v in vol]))))
+        extents.append(np.ptp(uv, axis=0))
+    um_per_inch = 1.04 * max(max(e[0] / size_in[0], e[1] / size_in[1]) for e in extents)
     for k, sc in enumerate(scenes):
         r, c = divmod(k, cols)
-        ax = fig.add_axes((0.04 + c * w, top - (r + 1) * h, w, h), projection="3d")
-        _draw(ax, fig, sc, span)
+        ax = fig.add_axes((0.04 + c * w, top - (r + 1) * h, w * 0.96, h - 0.03))
+        _draw(ax, sc, view, um_per_inch, size_in)
     fig.text(0.08, bottom - 0.01, caption, fontsize=6, va="top", wrap=True)
     return fig
 

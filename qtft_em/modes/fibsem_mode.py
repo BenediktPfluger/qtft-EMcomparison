@@ -270,10 +270,23 @@ class FibsemMode:
                  "excluded."]
         ds = datasets((self.label, exp), list(zip(labels, sims)), colors)
         page = lambda: self._cube_page(scenes, settings.as_dict(), window=variant == "volume")  # noqa: E731
-        write_figures(ds, out, title or f"{self.label} vs simulation", self.name, notes, extra_pages=[page])
+        close = lambda: self._closeup_page(ref, exp, settings, methods)                      # noqa: E731
+        write_figures(ds, out, title or f"{self.label} vs simulation", self.name, notes, extra_pages=[page, close])
         if methods:
             self._write_methods(out, ref, man, settings, exp, methods)
         return (out, ds) if return_datasets else out
+
+    def _closeup_page(self, ref, exp, settings, runs):
+        """Agglomerates of about the same size, the EM and every run side by side (figures.closeups)."""
+        from ..figures.closeups import closeup_page
+        c = pd.read_csv(ref / "cages.csv")
+        c = c[c["included"].astype(bool)]
+        em = dict(label=self.label, color="black", points=c[["z_nm", "y_nm", "x_nm"]].to_numpy(),
+                  labels=c["agglomerate"].fillna(0).to_numpy(int), radius_nm=c["equiv_diam_nm"].to_numpy() / 2,
+                  table=exp["table"])
+        sims = [dict(label=r["label"], color=r["color"], points=r["res"]["points"], labels=r["res"]["labels"],
+                     radius_nm=r["radius_nm"], table=r["res"]["table"]) for r in runs]
+        return closeup_page([em, *sims], settings.link_nm, f"{self.label}: agglomerates of about the same size")
 
     def _write_methods(self, out, ref, man, settings, exp, methods):
         """methods_<mode>.pdf (figures.fibsem_methods): the segmentation once, then linking, edges, virtual volumes

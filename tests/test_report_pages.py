@@ -132,3 +132,40 @@ def test_fibsem_methods_slice_and_window_pieces(tmp_path):
     sl = fm.em_slice(tmp_path / "raw.tif", tmp_path / "lab.tif", cages, 4.0, crop_nm=(120.0, 160.0))
     assert sl["z"] == 50                                       # not the face slice, though it has as many centres
     assert sl["raw"].shape == (30, 40) and set(np.unique(sl["labels"])) == {0, 1, 2}
+
+
+def test_fibsem_methods_densities_counted_like_the_em():
+    from qtft_em.figures import fibsem_methods as fm
+    em = {"label": "EM", "cages": pd.DataFrame({"included": [True] * 8 + [False] * 2}),
+          "volume_zyx_nm": [1000.0, 1000.0, 2000.0]}                          # 2 µm³
+    info = {"box_zyx_nm": [2000.0] * 3, "volume_zyx_nm": [1000.0, 1000.0, 2000.0],
+            "windows": {"rep_01": {"offset_zyx_nm": [0, 0, 0], "n_qt": 18, "n_qt_removed_at_faces": 2}}}
+    res = {"key_values": {"simulation": info}, "per_replica": {"rep_01": {"n_qt": 18}}}
+    D = fm.densities(em, res, {"rep_01": 40})
+    assert np.allclose(D["rho_volume"], [4.0, 9.0])          # EM 8 / 2 µm³; run 18 analysed (after removal) / 2 µm³
+    assert D["rho_box"].iloc[1] == 5.0 and D["removed"].iloc[1] == 2
+
+
+def test_closeups_pick_sizes_and_page():
+    from qtft_em.figures import closeups as cu
+    em_t = pd.DataFrame({"n_qt": [10, 12, 14, 30, 100], "touches_border": [False] * 5,
+                         "excluded_geometry": [False] * 5}, index=[1, 2, 3, 4, 5])
+    assert cu.targets(em_t) == [14, 28, 72]                      # median, twice, 90th percentile
+    sim_t = pd.DataFrame({"n_qt": [7, 25, 29], "touches_border": [False, False, True]}, index=[1, 2, 3])
+    assert cu.pick(sim_t, 28) == 2                               # 25 away from the border is within a factor 1.5
+    assert cu.pick(sim_t, 28, used={2}) == 3                     # otherwise the closer one cut by the border
+    assert cu.pick(sim_t.assign(touches_border=[False, True, True]), 28) == 3
+    P = np.array([[0.0, 0, 0], [0, 0, 60], [0, 0, 200]])
+    m = cu.metrics(P, 75.0)
+    assert m["n"] == 3 and np.isclose(m["neighbours"], 2 / 3) and m["rg"] > 0
+
+    def ds(table, color):                                         # every agglomerate a line of Qt 55 nm apart
+        pts, labs = [], []
+        for lab, n in table["n_qt"].items():
+            pts += [[0.0, 1000.0 * lab, 55.0 * i] for i in range(n)]
+            labs += [lab] * n
+        return dict(label=color, color=color, points=np.array(pts), labels=np.array(labs), radius_nm=27.5,
+                    table=table)
+    fig = cu.closeup_page([ds(em_t, "black"), ds(sim_t, "#0072B2")], 75.0, "close-ups")
+    assert len(fig.axes) == 3 * 2
+    plt.close(fig)
