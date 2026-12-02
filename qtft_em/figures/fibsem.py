@@ -14,6 +14,7 @@ from . import peak_labels, peak_x
 
 QT_SHELL_NM = 42.0          # Qt shell diameter: dotted reference line in the distance plots
 MS = 3                      # scatter marker area (pt²)
+TICK_FS = 5                 # size-class tick labels (panel a): six classes side by side
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -46,35 +47,41 @@ def _table(d):
 
 # ------------------------------------------------------------------------------------------------ panels
 SIZE_CLASSES = [(1, 1), (2, 4), (5, 10), (11, 20), (21, 50), (51, None)]     # Qt per linked group (panel a)
+HEK_SIZE_CLASSES = [(1, 1), (2, 4), (5, 50), (51, 200), (201, 1000), (1001, None)]   # HEK: most Qt in large groups
+MODE_SIZE_CLASSES = {"hek_fibsem": HEK_SIZE_CLASSES}                         # other modes: SIZE_CLASSES
 
 
 def class_label(lo, hi):
     return f"{lo}+" if hi is None else (str(lo) if lo == hi else f"{lo}–{hi}")
 
 
-def size_class_shares(d) -> list[float]:
-    """Share of all Qt in linked groups of each SIZE_CLASSES size: isolated and groups of 2–4 from the key values,
-    the agglomerates (≥ 5 Qt, after the giant split) from the size distribution."""
+def size_class_shares(d, classes=SIZE_CLASSES) -> list[float]:
+    """Share of all Qt in linked groups of each size class: isolated and groups of 2–4 from the key values, the
+    agglomerates (≥ 5 Qt, after the giant split) from the size distribution. classes start with (1, 1), (2, 4)."""
+    if list(classes[:2]) != [(1, 1), (2, 4)] or classes[2][0] != 5:
+        raise ValueError("size classes must start with (1, 1), (2, 4) and then 5")
     kv, sd = d.res["key_values"], d.res["size_distribution"]
     n = kv.get("n_qt") or 0
     if not n:
-        return [0.0] * len(SIZE_CLASSES)
+        return [0.0] * len(classes)
     out = [kv.get("frac_isolated") or 0.0, kv.get("frac_small_groups") or 0.0]
     qt = sd["n_qt"].to_numpy() * sd["n_agglomerates"].to_numpy() if len(sd) else np.zeros(0)
     size = sd["n_qt"].to_numpy() if len(sd) else np.zeros(0)
-    for lo, hi in SIZE_CLASSES[2:]:
+    for lo, hi in classes[2:]:
         sel = (size >= lo) & (size <= (np.inf if hi is None else hi))
         out.append(float(qt[sel].sum()) / n)
     return out
 
 
-def p_agglomeration(ax, ds):
+def p_agglomeration(ax, ds, classes=SIZE_CLASSES):
     """Share of the Qt in linked groups of each size class: one bar group per class."""
     w = 0.8 / max(1, len(ds))
     for k, d in enumerate(ds):
-        x = np.arange(len(SIZE_CLASSES)) + (k - (len(ds) - 1) / 2) * w
-        ax.bar(x, [100 * v for v in size_class_shares(d)], width=w, color=d.color, label=d.label)
-    ax.set_xticks(range(len(SIZE_CLASSES)), [class_label(*c) for c in SIZE_CLASSES])
+        x = np.arange(len(classes)) + (k - (len(ds) - 1) / 2) * w
+        ax.bar(x, [100 * v for v in size_class_shares(d, classes)], width=w, color=d.color, label=d.label)
+    names = [class_label(*c) for c in classes]
+    names = [n.replace("–", "–\n") if len(n) > 5 else n for n in names]     # 201–1000 over two lines
+    ax.set_xticks(range(len(classes)), names, fontsize=TICK_FS, linespacing=0.9)
     ax.tick_params(axis="x", which="minor", bottom=False, top=False)
     ax.set_xlabel("Qt in the linked group")
     ax.set_ylabel("Qt (%)")
@@ -118,11 +125,11 @@ def p_nn_inside(ax, ds):
 
 
 def p_rg_vs_n(ax, ds):
-    """Radius of gyration against agglomerate size, linear axes."""
+    """Radius of gyration against agglomerate size, logarithmic size axis, linear R_g axis."""
     for d in ds:
         t = _table(d).dropna(subset=["Rg_nm"])
         ax.scatter(t["n_qt"], t["Rg_nm"], s=MS, color=d.color, lw=0, label=d.label)
-    ax.set_xlim(left=0)
+    ax.set_xscale("log")
     ax.set_ylim(bottom=0)
     ax.set_xlabel("Qt per agglomerate")
     ax.set_ylabel("$R_\\mathrm{g}$ (nm)")
@@ -243,10 +250,17 @@ def p_volume_slope(ax, ds):
 
 
 # ------------------------------------------------------------------------------------------------ registry
+def agglomeration_caption(classes) -> str:
+    names = [class_label(*c) for c in classes]
+    names[0] += " (isolated)"
+    if classes[-1][1] is None:
+        names[-1] = f"more than {classes[-1][0] - 1}"
+    return (f"Share of all Qt in linked groups (centres ≤ 75 nm apart) of {', '.join(names[:-1])} and {names[-1]} Qt; "
+            "agglomerates are the groups of ≥ 5 Qt (after the split of giant agglomerates).")
+
+
 FIGURES = [
-    ("agglomeration", "Qt per group size",
-     "Share of all Qt in linked groups (centres ≤ 75 nm apart) of 1 (isolated), 2–4, 5–10, 11–20, 21–50 and more than "
-     "50 Qt; agglomerates are the groups of ≥ 5 Qt (after the split of giant agglomerates).", p_agglomeration),
+    ("agglomeration", "Qt per group size", agglomeration_caption(SIZE_CLASSES), p_agglomeration),
     ("size_distribution", "agglomerate sizes",
      "Fraction of agglomerates with a given number of Qt (log-log).", p_size_distribution),
     ("nn_all", "nearest neighbour, all Qt",
@@ -257,7 +271,7 @@ FIGURES = [
      "bin); label: peak (bin centre). Dotted: Qt shell diameter 42 nm.", p_nn_inside),
     ("rg_vs_n", "radius of gyration",
      "Radius of gyration (root-mean-square distance of the Qt centres from their centroid) against the number of "
-     "Qt of every agglomerate, linear axes.", p_rg_vs_n),
+     "Qt of every agglomerate (logarithmic Qt axis, linear R_g axis).", p_rg_vs_n),
     ("rg_vs_n_fractal", "fractal dimension",
      "Qt per agglomerate against the radius of gyration (log-log); dashed: N ~ R_g^D_f fitted to agglomerates "
      "with ≥ 10 Qt.", p_rg_vs_n_fit),
@@ -309,3 +323,15 @@ KEY_ROWS = [
     ("dm_fit_R_nm", "d_m fit range (nm)", ".0f"),
     ("n_agglomerates_touches_border", "agglomerates at the volume border", "d"),
 ]
+
+
+def figures(mode: str) -> list:
+    """FIGURES of a FIB-SEM mode: panel a with the size classes of the mode (MODE_SIZE_CLASSES, else SIZE_CLASSES)."""
+    classes = MODE_SIZE_CLASSES.get(mode)
+    if classes is None:
+        return list(FIGURES)
+
+    def p_agglomeration_mode(ax, ds):
+        p_agglomeration(ax, ds, classes)
+    return [(n, t, agglomeration_caption(classes), p_agglomeration_mode) if n == "agglomeration" else (n, t, c, f)
+            for n, t, c, f in FIGURES]

@@ -101,3 +101,18 @@ def test_fibsem_size_classes_add_up():
     res = {"key_values": {"n_qt": 100, "frac_isolated": 0.1, "frac_small_groups": 0.08}, "size_distribution": sd}
     v = size_class_shares(Dataset("x", res))
     assert len(v) == len(SIZE_CLASSES) and np.allclose(v, [0.1, 0.08, 0.10, 0.12, 0.0, 0.60]) and np.isclose(sum(v), 1)
+
+
+def test_hek_size_classes_only_for_hek():
+    from qtft_em.datasets import Dataset
+    from qtft_em.figures import fibsem as ff
+    sd = pd.DataFrame({"n_qt": [5, 60, 300, 1500], "n_agglomerates": [2, 1, 1, 1]})
+    res = {"key_values": {"n_qt": 2000, "frac_isolated": 0.05, "frac_small_groups": 0.03}, "size_distribution": sd}
+    v = ff.size_class_shares(Dataset("x", res), ff.HEK_SIZE_CLASSES)
+    assert np.allclose(v, [0.05, 0.03, 0.005, 0.03, 0.15, 0.75])
+    cap = {m: next(c for n, _, c, _ in ff.figures(m) if n == "agglomeration") for m in ("hek_fibsem", "neuron_fibsem")}
+    assert "201–1000 and more than 1000" in cap["hek_fibsem"] and "21–50 and more than 50" in cap["neuron_fibsem"]
+    fig, ax = plt.subplots()
+    next(f for n, _, _, f in ff.figures("hek_fibsem") if n == "agglomeration")(ax, [Dataset("x", res)])
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["1", "2–4", "5–50", "51–\n200", "201–\n1000", "1001+"]
+    plt.close(fig)

@@ -123,5 +123,5 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 |---|---|
 | `<mode>/` | the comparison of that mode (`hek_fibsem/`, `neuron_fibsem/`, `neuron_sem/`; files as above) |
 | `summary.csv` | key numbers of every mode: one row per mode and measure, the experiment and every run |
-| `summary.pdf`, `summary_pages/` | cover with these numbers, then per mode: share of Qt in agglomerates, nearest neighbours, R_g against agglomerate size (linear axes) |
+| `summary.pdf`, `summary_pages/` | cover with these numbers, then per mode: share of Qt in agglomerates, nearest neighbours, R_g against agglomerate size (FIB-SEM: logarithmic size axis; SEM: linear axes) |
 | `comparison.json` | modes requested and used per run, modes left out with the reason (`left_out`), references used, variant and seed, runs and their qtft commits (`qtft_commits`), date, commit |

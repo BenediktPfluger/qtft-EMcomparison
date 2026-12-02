@@ -35,11 +35,11 @@ Extra pages (after the cover):
 
 | Name | Content |
 |---|---|
-| `agglomeration` | share of all Qt in linked groups of 1 (isolated), 2–4, 5–10, 11–20, 21–50 and > 50 Qt (agglomerates = ≥ 5) |
+| `agglomeration` | share of all Qt in linked groups per size class (agglomerates = ≥ 5 Qt): neuron_fibsem 1 (isolated), 2–4, 5–10, 11–20, 21–50 and > 50 Qt; hek_fibsem, where most Qt sit in large agglomerates, 1, 2–4, 5–50, 51–200, 201–1000 and > 1000 Qt (`MODE_SIZE_CLASSES`, set per mode by `figures(mode)`) |
 | `size_distribution` | fraction of agglomerates per size (log-log) |
 | `nn_all` | nearest Qt of every Qt |
 | `nn_inside` | nearest Qt in the same agglomerate (agglomerates ≥ 6 Qt), peak line |
-| `rg_vs_n` | radius of gyration against Qt per agglomerate, **linear axes** |
+| `rg_vs_n` | radius of gyration against Qt per agglomerate, **logarithmic Qt axis, linear R_g axis** |
 | `rg_vs_n_fractal` | Qt per agglomerate against R_g (log-log) with the D_f fit |
 | `kappa2` | shape anisotropy κ² (agglomerates ≥ 10 Qt) |
 | `axis_ratios` | c/a against b/a (agglomerates ≥ 10 Qt) |

@@ -188,13 +188,11 @@ def _summary(results: dict, out: Path, labels: list, colors: list) -> None:
     for m, (_, ds) in results.items():
         name = MODE_LABEL[m]
         if m == "neuron_sem":
-            chosen = [("fraction_in_agglomerates", fs.p_frac_in_clusters), ("nn_distribution", fs.p_nn_distribution),
-                      ("rg_vs_size", fs.p_rg_vs_size)]
+            figs, chosen = fs.FIGURES, ("fraction_in_agglomerates", "nn_distribution", "rg_vs_size")
         else:
-            chosen = [("agglomeration", ff.p_agglomeration), ("nn_all", ff.p_nn_all), ("rg_vs_n", ff.p_rg_vs_n)]
-        for fig_name, func in chosen:
-            ttl, cap = next((t, c) for n, t, c, _ in (fs.FIGURES if m == "neuron_sem" else ff.FIGURES)
-                            if n == fig_name)
+            figs, chosen = ff.figures(m), ("agglomeration", "nn_all", "rg_vs_n")
+        for fig_name in chosen:
+            ttl, cap, func = next((t, c, f) for n, t, c, f in figs if n == fig_name)
             panels.append((f"{m}_{fig_name}", f"{name}: {ttl}", f"{name}. {cap}", _bound(func, ds)))
     notes = ["Summary across the EM datasets; every mode in full in its own folder (report_<mode>.pdf).",
              "Experiment: the reference of each mode (column 'experiment' holds the value of the mode of the row)."]
