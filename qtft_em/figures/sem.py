@@ -2,8 +2,9 @@
 
 Ported from notebook 04a (figures C02–C10); every panel is drawn on its own, so it can show any number of runs. A
 dataset is a dict of modes.neuron_sem (load_reference_dataset / process_run): FOVs with their resampling unit (SEM:
-cell; simulation: block of sections), agglomerates, Qt or detections, per-FOV arrays. FIGURES lists the panels in
-report order: (name, title, caption, function). A new figure = one function + one line in FIGURES.
+cell; simulation: replica, or block of sections with fewer than 5 replicas), agglomerates, Qt or detections, per-FOV
+arrays. FIGURES lists the panels in report order: (name, title, caption, function). A new figure = one function + one
+line in FIGURES.
 """
 
 from __future__ import annotations
@@ -195,7 +196,8 @@ def p_cluster_sizes(ax, ds):
 
 def qt_class_shares(F, seed=0, n_boot=N_BAND):
     """Share of the counted Qt per group-size class (metrics_2d.QT_SIZE_CLASSES), pooled over the FOVs, and its 95 %
-    interval from resampling the units (SEM cells, simulation blocks of sections). Returns (share, lo, hi)."""
+    interval from resampling the units (SEM cells, simulation replicas or blocks of sections). Returns (share, lo,
+    hi)."""
     from ..metrics_2d import QT_CLASS_NAMES
     by = F.groupby("unit")
     N = by[QT_CLASS_NAMES].sum().to_numpy(float)
@@ -283,9 +285,10 @@ def p_profiles(ax, ds):
 
 FIGURES = [
     ("qt_density", "Qt density", "Qt per µm² of the analysed area: SEM per FOV and per cell, simulation per virtual FOV "
-     "(passing the SEM FOV filter). Bar: median; whisker: 95 % interval (SEM cells resampled; simulation: blocks of 8 "
-     "consecutive sections resampled). The SEM frame contains also other structures, the virtual FOV only simulated "
-     "cytoplasm: densities per µm² are not directly comparable.", p_qt_density),
+     "(passing the SEM FOV filter). Bar: median; whisker: 95 % interval (SEM cells resampled; simulation: replicas "
+     "resampled, blocks of 8 consecutive sections with fewer than 5 replicas). The SEM frame contains also other "
+     "structures, the virtual FOV only simulated cytoplasm: densities per µm² are not directly comparable.",
+     p_qt_density),
     ("agglomerate_density", "agglomerate density", "Agglomerates (linked groups, 75 nm, ≥ 5 Qt) per µm²; layout as Qt "
      "density.", p_cluster_density),
     ("fraction_in_agglomerates", "Qt in agglomerates", "Fraction of the counted Qt in agglomerates; layout as Qt density.",
@@ -299,11 +302,11 @@ FIGURES = [
      "frame), all FOVs pooled (fraction per 5 nm bin); label: peak (bin centre). Dotted: linking distance.",
      p_nn_distribution),
     ("nn_cumulative", "nearest neighbour, cumulative", "Cumulative fraction of Qt with a neighbour closer than the "
-     "distance, pooled over cells (SEM) or blocks of sections (simulation), 95 % band from resampling them; dashed: "
-     "random placement.", p_nn_cumulative),
+     "distance, pooled over cells (SEM) or replicas (simulation; blocks of sections with fewer than 5), 95 % band "
+     "from resampling them; dashed: random placement.", p_nn_cumulative),
     ("pair_correlation", "pair correlation", "g(r) in the image plane (translation edge correction, 20 nm bins), pooled "
-     "over cells or blocks with 95 % band; dashed: random placement; dotted: g = 1. Normalised by the Qt density of "
-     "each frame; label: peak of the pooled curve.", p_pair_correlation),
+     "over cells or replicas (blocks) with 95 % band; dashed: random placement; dotted: g = 1. Normalised by the Qt "
+     "density of each frame; label: peak of the pooled curve.", p_pair_correlation),
     ("linking_sweep", "linking-distance sweep", "Fraction of Qt in agglomerates (≥ 5 Qt) against the linking distance, "
      "pooled with 95 % band; dashed: random placement; dotted: 75 nm. SEM: agglomerates found per image.",
      p_linking_sweep),
@@ -311,8 +314,8 @@ FIGURES = [
      "analysed FOVs.", p_cluster_sizes),
     ("size_classes", "Qt per group size", "Share of the counted Qt in linked groups (centres ≤ 75 nm apart, in the "
      "image plane) of 1 (isolated), 2–4, 5–10, 11–20 and more than 20 Qt, pooled over the FOVs; whisker: 95 % interval "
-     "(SEM cells, simulation blocks of sections resampled). Groups found per image (SEM: on the counted Qt of "
-     "overlapping FOVs together).", p_size_classes),
+     "(SEM cells, simulation replicas or blocks of sections resampled). Groups found per image (SEM: on the counted Qt "
+     "of overlapping FOVs together).", p_size_classes),
     ("shape_rg", "radius of gyration", "Radius of gyration of the Qt centres, cumulative over agglomerates not at the "
      "image border (a Qt centre within 75 nm).", _shape_panel("rg_nm", "$R_\\mathrm{g}$ (nm)")),
     ("shape_max_diameter", "maximum diameter", "Centre span + mean Qt diameter (simulation: profiles scaled to the SEM "

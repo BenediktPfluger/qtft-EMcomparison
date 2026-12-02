@@ -13,7 +13,8 @@ Ported from the SEM pipeline (notebook 03a, virtual sections) without changing w
 4. The 2D metrics of the SEM reference (metrics_2d: the same functions and settings, the same random reference) on
    every virtual FOV; agglomerate shapes with the Qt diameter of the SEM outlines.
 
-Units of resampling: blocks of `block_sections` consecutive sections. Positions in nm. No file I/O, no matplotlib.
+Units of resampling: the replicas, or with fewer than 5 replicas blocks of `block_sections` consecutive sections
+(neuron_sem.resampling_unit). Positions in nm. No file I/O, no matplotlib.
 """
 
 from __future__ import annotations

@@ -91,7 +91,7 @@ def boot_median_ci(v, s, rng: np.random.Generator, B=None):
 
 
 def unit_ci(values, units, s, stat=np.median, B=2000, seed=0):
-    """95 % interval of `stat` when whole units (cells, blocks of sections) are resampled (04a)."""
+    """95 % interval of `stat` when whole units (cells, replicas, blocks of sections) are resampled (04a)."""
     v, u = np.asarray(values, float), np.asarray(units)
     ok = ~np.isnan(v)
     v, u = v[ok], u[ok]

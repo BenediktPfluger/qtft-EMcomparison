@@ -25,6 +25,7 @@ qtft-EMcomparison/
 │   ├── figures/__init__.py    peak labels of the distance plots
 │   ├── figures/view3d.py      3D page: EM volume and simulation boxes, Qt as spheres coloured by agglomerate
 │   ├── figures/sem_example.py SEM example page: raw SEM image, curated outlines, virtual fields of view
+│   ├── figures/fibsem_methods.py FIB-SEM methods report (F01–F05): segmentation, linking, edges, virtual volumes, fits
 │   ├── figures/sem_methods.py SEM methods report (S01–S07 of 03a): worked sections, gallery, per-axis spread, 2D vs 3D
 │   └── modes/
 │       ├── fibsem.py          FIB-SEM analysis (both FIB-SEM modes), a simulation run processed like it, save / load, figures
@@ -85,6 +86,7 @@ The references (`reference/`) are not in git for now: they contain data derived 
 | `figures/<name>/` | every figure with the experiment and all runs (45 × 40 mm panels); `figures/legend/` the run legend (several runs) |
 | `report_<mode>.pdf` | cover with the key values of the experiment and every run, 3D view (EM volume and the box of every run), all figures with captions |
 | `report_pages/` | the report pages as PNG |
+| `methods_<mode>.pdf`, `methods_pages/` | the methods report (`figures/fibsem_methods.py`): F01 segmentation (one slice of the FIB-SEM with the cage outlines, cage sizes), then per run F02 linking rule, F03 edges, F04 virtual volumes and densities per replica, F05 per-replica values and fit windows |
 
 Legend labels: "simulation" with one run, else the start of the run name (`Qt15_Ft60_L5000`, plus `anch5nm`); labels
 used twice get (1), (2).

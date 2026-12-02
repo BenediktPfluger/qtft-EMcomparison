@@ -515,17 +515,34 @@ def process_run(sim, version: str | None = None, section_settings=None) -> dict:
                                               int(sel.get("min_clusters_per_fov") or 0),
                                               int(sel.get("min_qt_per_fov") or 0))
     F = _add_fov_ratios(FOV[FOV.passes_selection_filter].copy()).reset_index(drop=True)
-    F["unit"] = F.block
+    unit_kind = resampling_unit(F.replica.nunique(), s)
+    F["unit"] = F[unit_kind]
     CLs = CL[CL.key.isin(F.key)].copy()
-    CLs["unit"] = CLs.block
+    CLs["unit"] = CLs[unit_kind]
     Q = DET[DET["Image origin"].isin(F.key)].rename(columns={"Image origin": "key"}).merge(F[["key", "unit"]], on="key")
     arrays = {n: np.array([(FM[k]["obs"][n] if n in FM[k]["obs"] else FM[k][n]) for k in F.key]) for n in ARRAYS}
     info = dict(run_name=sim.name, time_s=sim.meta["time_s"], n_replicas=len(sim.replicas), px_nm=px, merge_nm=merge,
                 shape_diameter_nm=shape_d, n_sections=int(len(FOV)), n_fovs_pass_filter=int(len(F)),
+                unit_kind=unit_kind, n_units=int(F.unit.nunique()), min_replicas=int(s.min_cells_for_stats),
                 sections=ss.as_dict(), qt_per_um3=sim.params.get("qt_per_um3"),
                 effective_thickness_nm=ss.effective_thickness)
     return dict(kind="sim", F=F, C=None, CL=CLs, Q=Q[["unit", "nn_nm", "diam_nm"]], arrays=arrays, settings=ref_settings,
                 info=info, tables=dict(fov_metrics=FOV, detections=DET, qt_in_fovs=QT, cluster_metrics=CL))
+
+
+def resampling_unit(n_replicas: int, s) -> str:
+    """Resampling unit of a simulation for the 95 % intervals: its replicas (independent samples, as the SEM cells)
+    when there are at least s.min_cells_for_stats of them with FOVs passing the filter, else blocks of
+    consecutive sections of its one sample (intervals then too narrow: the blocks are not independent)."""
+    return "replica" if n_replicas >= s.min_cells_for_stats else "block"
+
+
+def unit_text(info: dict) -> str:
+    """How a run's intervals were resampled, for notes and tables."""
+    if info.get("unit_kind") == "replica":
+        return f"{info['n_units']} replicas resampled"
+    return (f"blocks of {info['sections']['block_sections']} sections resampled (fewer than {info['min_replicas']} "
+            "replicas: blocks of one simulated sample, intervals too narrow)")
 
 
 def _dist(a, b):
@@ -549,7 +566,8 @@ def size_rg_fits(exp: dict, run: dict) -> tuple[dict, dict]:
 
 
 def comparison_table(exp: dict, run: dict) -> pd.DataFrame:
-    """Every measure: SEM median with 95 % interval (cells resampled), simulation median (blocks resampled),
+    """Every measure: SEM median with 95 % interval (cells resampled), simulation median (replicas resampled, or
+    blocks of sections with fewer than 5 replicas),
     difference and distance between the distributions (KS D, Wasserstein); no p-values (04a)."""
     s = exp["settings"].sem
     F_SEM, F_SIM, C = exp["F"], run["F"], exp["C"]
@@ -584,8 +602,8 @@ def comparison_table(exp: dict, run: dict) -> pd.DataFrame:
                      sem_ci_lo=fs["df_lo"], sem_ci_hi=fs["df_hi"], sim_n=int(fm["n_clusters"]), sim_median=fm["df"],
                      sim_ci_lo=fm["df_lo"], sim_ci_hi=fm["df_hi"], diff_sim_minus_sem=fm["df"] - fs["df"]))
     T = pd.DataFrame(rows)
-    T["note"] = ("SEM CI: cells resampled; sim CI: blocks of sections resampled (one simulated sample); KS D / "
-                 "Wasserstein: distance between the two distributions; no p-values (number of virtual FOVs arbitrary)")
+    T["note"] = (f"SEM CI: cells resampled; sim CI: {unit_text(run['info'])}; KS D / Wasserstein: distance between "
+                 "the two distributions; no p-values (number of virtual FOVs arbitrary)")
     return T
 
 
@@ -641,7 +659,8 @@ def compare_runs(run_dirs, out_dir, labels=None, version: str | None = None, sec
                                           "filter"),
              "Virtual sections 70 nm (x, y, z), one SEM-sized FOV each; projected Qt closer than the minimum distance "
              "merged; the same metrics, random reference and FOV filter as the SEM.",
-             "95 % intervals: SEM cells resampled, simulation blocks of 8 sections resampled (one simulated sample)."]
+             "95 % intervals: SEM cells resampled; simulation " + "; ".join(
+                 f"{lab}: {unit_text(r['info'])}" for lab, r in zip(labels, sims)) + "."]
     ds = datasets((exp["label"], exp), list(zip(labels, sims)), colors)
     save_panels(FIGURES, ds, out / "figures")
     has_example = _example_files(exp)[0].exists() and _example_files(exp)[1].exists()

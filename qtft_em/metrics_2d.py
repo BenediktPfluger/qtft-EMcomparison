@@ -344,7 +344,7 @@ def near_outer_border(xy, frames, edge):
 
 
 def fractal_fit(d: pd.DataFrame, s: SemSettings, rng: np.random.Generator, unit: str = "cell_id") -> dict:
-    """Slope of log(n) on log(R_g); 95 % interval from resampling units (cells; simulation: blocks of sections)."""
+    """Slope of log(n) on log(R_g); 95 % interval from resampling units (cells; simulation: replicas or blocks)."""
     out = dict(n_clusters=len(d), n_cells=d[unit].nunique(), df=np.nan, intercept=np.nan, df_lo=np.nan, df_hi=np.nan)
     d = d[d.rg_nm > 0]
     if len(d) < s.fractal_min_clusters or d.n_qt.max() < s.fractal_min_size_range * d.n_qt.min():

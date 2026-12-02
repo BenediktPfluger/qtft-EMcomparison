@@ -61,6 +61,10 @@ def test_compare_runs_all_modes(tmp_path):
         assert json.loads((out / m / "comparison.json").read_text())["runs"][0]["qtft_commit"] == "abcdef0"
     assert (out / "summary.pdf").exists() and (out / "neuron_sem" / "comparison_table.csv").exists()
     assert (out / "neuron_sem" / "methods_neuron_sem.pdf").exists() and (out / "neuron_sem" / "report_pages").exists()
+    for m in ("hek_fibsem", "neuron_fibsem"):                          # FIB-SEM methods report, F01–F05
+        assert (out / m / f"methods_{m}.pdf").exists() and len(list((out / m / "methods_pages").glob("*.png"))) == 5
+    sem_run = json.loads((out / "neuron_sem" / "comparison.json").read_text())["runs"][0]
+    assert sem_run["unit_kind"] == "block"                               # one replica: blocks of sections
     F = pd.read_csv(out / "neuron_sem" / "runs" / run.name / "fov_metrics.csv")
     from qtft_em.metrics_2d import QT_CLASS_NAMES
     assert (F[QT_CLASS_NAMES].sum(axis=1) == F.n_qt).all()             # every counted Qt in one size class
@@ -151,3 +155,36 @@ def test_run_keeps_label_and_colour_when_left_out_elsewhere(tmp_path):
     assert seen == {runs[0].name: {"Qt15_Ft60_L4000"}, runs[1].name: {"Qt15_Ft60_L5000"}}
     s = pd.read_csv(out / "summary.csv")
     assert [c for c in s.columns if c.startswith("Qt15")] == ["Qt15_Ft60_L4000", "Qt15_Ft60_L5000"]
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not (neuron_sem.reference_dir() / "manifest.json").exists(), reason="SEM reference not built")
+def test_sem_resamples_replicas(tmp_path):
+    """SEM intervals: whole replicas resampled from 5 replicas on, blocks of sections below."""
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_simulation import write_export
+    from qtft_em.simulation import read_run
+    rng = np.random.default_rng(2)
+    L = 5000.0
+
+    def blobs():
+        return np.vstack([c + rng.normal(0, 60, (25, 3)) for c in rng.random((20, 3)) * L] +
+                         [rng.random((150, 3)) * L]) % L
+    s = neuron_sem.settings_of(None).sem
+    assert neuron_sem.resampling_unit(s.min_cells_for_stats, s) == "replica"
+    assert neuron_sem.resampling_unit(s.min_cells_for_stats - 1, s) == "block"
+    reps = {f"rep_{k:02d}": blobs() for k in range(1, 6)}
+    for name, r in (("many", reps), ("one", {"rep_01": reps["rep_01"]})):
+        run = write_export(tmp_path / name, r, box=L)
+        t = pd.read_csv(run / "em_export" / "qt_positions.csv")
+        t["cluster_size_qt"] = 1
+        t.to_csv(run / "em_export" / "qt_positions.csv", index=False)
+        write_params(run, 2.0, L)
+        res = neuron_sem.process_run(read_run(run))
+        if name == "many":
+            assert res["info"]["unit_kind"] == "replica" and res["info"]["n_units"] == 5
+            assert set(res["F"].unit) == set(reps) and set(res["CL"].unit) <= set(reps)
+            assert "5 replicas resampled" in neuron_sem.unit_text(res["info"])
+        else:
+            assert res["info"]["unit_kind"] == "block" and res["F"].unit.str.startswith("rep_01|").all()
+            assert "too narrow" in neuron_sem.unit_text(res["info"])

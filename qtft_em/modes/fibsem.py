@@ -387,6 +387,7 @@ def process_run(sim, experiment_zyx_nm, rule, variant: str = "volume", seed: int
     size = window_size(experiment_zyx_nm, box)
     r = sim.radius_nm
     pos, lab, unit, groups, nn_all, border, excluded, windows = [], [], [], [], [], {}, [], {}
+    per_replica, example = {}, None
     next_label = 0
     for k, rep in enumerate(sim.replicas):
         P = sim.positions(rep)
@@ -421,6 +422,11 @@ def process_run(sim, experiment_zyx_nm, rule, variant: str = "volume", seed: int
                 perc = list(new.values())
             hit = pd.Series(dtype=bool)
             nn_all.append(m3.nearest_neighbour(sim.positions(rep), box=L))
+        per_replica[rep] = {"n_qt": int(len(P)), "n_qt_in_agglomerates": int((agg > 0).sum()),
+                            "nn_all_median_nm": float(np.median(nn_all[-1])) if len(nn_all[-1]) else None}
+        if example is None:                     # the first replica as processed, for the methods report
+            example = {"replica": rep, "points": P if variant == "volume" else np.mod(P, box), "agglomerate": agg,
+                       "volume_zyx_nm": size if variant == "volume" else box}
         glob = np.where(agg > 0, agg + next_label, 0)             # run-wide labels (replicas one after another)
         g["agglomerate"] = glob
         g["agglomerated"] = glob > 0
@@ -435,6 +441,7 @@ def process_run(sim, experiment_zyx_nm, rule, variant: str = "volume", seed: int
     res = analyse(P, lab, unit=unit, units=sim.replicas, border=border if variant == "volume" else None,
                   excluded=excluded, particle_radius_nm=r, settings=settings)
     res["nn_all"] = np.concatenate(nn_all)
+    res["per_replica"], res["example"] = per_replica, example     # in memory only (methods report), not saved
     summary = m3.agglomeration_summary(pd.concat(groups, ignore_index=True))
     p = sim.params
     info = {"run_name": sim.name, "variant": variant, "seed": seed, "frame": sim.meta["frame"],

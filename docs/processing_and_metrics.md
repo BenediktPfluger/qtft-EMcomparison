@@ -144,12 +144,12 @@ every section treated like one SEM image, with the settings of the SEM reference
 | detections | projected Qt closer than the minimum distance of the SEM random reference (30.6 nm) are one detection at their mean position |
 | metrics | those of the SEM (metrics_2d), whole frame counted; shape measures with the profiles scaled to the median diameter of the SEM outlines (50.6 nm) |
 | FOV filter | the filter of the SEM selection (e.g. ≥ 1 agglomerate per FOV) |
-| unit | blocks of 8 consecutive sections (560 nm) for the 95 % intervals |
+| unit | for the 95 % intervals: the replicas (independent samples, like the SEM cells; all sections of a replica on all three axes form one unit) when at least 5 replicas have FOVs passing the filter (`min_cells_for_stats`); otherwise blocks of 8 consecutive sections (560 nm) of the one sample, whose intervals are too narrow because the blocks are not independent. The run records `unit_kind` and `n_units` (comparison.json, cover, table note) |
 
 Comparison (`neuron_sem.comparison_table`, from 04a): per measure the SEM median with a 95 % interval (cells
-resampled), the simulation median (blocks resampled), the difference, and the distance between the distributions
-(Kolmogorov–Smirnov D, Wasserstein); no p-values (the number of virtual FOVs is arbitrary, all come from one simulated
-sample). KS D is computed on values rounded to 1e-9, so equal values computed in another order count as ties.
+resampled), the simulation median (replicas resampled, or blocks with fewer than 5 replicas), the difference, and the
+distance between the distributions (Kolmogorov–Smirnov D, Wasserstein); no p-values (the number of virtual FOVs is
+arbitrary). KS D is computed on values rounded to 1e-9, so equal values computed in another order count as ties.
 
 Reproduction of the old Qt15 comparison (`tests/test_sectioning.py::test_reproduce_legacy_03a_04a`): the 03a tables
 (213 sections, 2596 detections, 215 agglomerates) and per-FOV metrics, and the 04a comparison table (15 measures × 15

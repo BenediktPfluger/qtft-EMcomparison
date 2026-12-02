@@ -116,3 +116,19 @@ def test_hek_size_classes_only_for_hek():
     next(f for n, _, _, f in ff.figures("hek_fibsem") if n == "agglomeration")(ax, [Dataset("x", res)])
     assert [t.get_text() for t in ax.get_xticklabels()] == ["1", "2–4", "5–50", "51–\n200", "201–\n1000", "1001+"]
     plt.close(fig)
+
+
+def test_fibsem_methods_slice_and_window_pieces(tmp_path):
+    from qtft_em.figures import fibsem_methods as fm
+    assert fm._intervals(900.0, 300.0, 1000.0) == [(900.0, 1000.0), (0.0, 200.0)]   # crosses the face
+    assert fm._intervals(100.0, 300.0, 1000.0) == [(100.0, 400.0)]
+    nz = 140
+    lab = np.zeros((nz, 60, 90), np.uint16)
+    lab[50, 10:14, 70:74], lab[50, 20:24, 80:84], lab[1, 5:9, 5:9] = 1, 2, 3
+    tifffile.imwrite(tmp_path / "lab.tif", lab, compression="zlib")
+    tifffile.imwrite(tmp_path / "raw.tif", np.full((nz, 60, 90), 100, np.uint8))
+    cages = pd.DataFrame({"label": [1, 2, 3, 4], "z_vox": [50.0, 50.0, 1.0, 1.0], "y_vox": [12.0, 22.0, 7.0, 8.0],
+                          "x_vox": [72.0, 82.0, 7.0, 9.0], "included": [True, True, True, True]})
+    sl = fm.em_slice(tmp_path / "raw.tif", tmp_path / "lab.tif", cages, 4.0, crop_nm=(120.0, 160.0))
+    assert sl["z"] == 50                                       # not the face slice, though it has as many centres
+    assert sl["raw"].shape == (30, 40) and set(np.unique(sl["labels"])) == {0, 1, 2}

@@ -247,12 +247,13 @@ class FibsemMode:
         out = Path(out_dir)
         labels, colors = rr.labels_and_colors(run_dirs, labels, colors)
         from ..figures.view3d import sim_scene
-        sims, runs, scenes = [], [], [self._em_scene(ref)]
-        for rd, lab in zip(run_dirs, labels):
+        sims, runs, scenes, methods = [], [], [self._em_scene(ref)], []
+        for rd, lab, col in zip(run_dirs, labels, colors):
             sim = read_run(rd)
             res = process_run(sim, vol, settings, variant, seed)
             save_result(res, out / "runs" / sim.name)
             sims.append(res)
+            methods.append(dict(label=lab, color=col, res=res, sim=sim, radius_nm=sim.radius_nm))
             runs.append(rr.run_record(rd, sim, lab))
             info = res["key_values"]["simulation"]
             win = ((info["windows"][sim.replicas[0]]["offset_zyx_nm"], info["volume_zyx_nm"]) if variant == "volume"
@@ -270,4 +271,22 @@ class FibsemMode:
         ds = datasets((self.label, exp), list(zip(labels, sims)), colors)
         page = lambda: self._cube_page(scenes, settings.as_dict(), window=variant == "volume")  # noqa: E731
         write_figures(ds, out, title or f"{self.label} vs simulation", self.name, notes, extra_pages=[page])
+        if methods:
+            self._write_methods(out, ref, man, settings, exp, methods)
         return (out, ds) if return_datasets else out
+
+    def _write_methods(self, out, ref, man, settings, exp, methods):
+        """methods_<mode>.pdf (figures.fibsem_methods): the segmentation once, then linking, edges, virtual volumes
+        and statistics of every run. F01 is left out if the raw or the label image is missing."""
+        from ..figures.fibsem_methods import em_slice, write_methods
+        cages = pd.read_csv(ref / "cages.csv")
+        voxel = float(np.mean(np.atleast_1d(settings.voxel_nm)))
+        raw, lab = self.raw_path(settings), self.mode_dir / man["labels_file"]
+        sl = em_slice(raw, lab, cages, voxel) if raw.exists() and lab.exists() else None
+        em = dict(label=self.label, cages=cages, slice=sl, voxel_nm=voxel,
+                  volume_zyx_nm=exp["key_values"]["volume_zyx_nm"],
+                  table=exp["table"], key_values=exp["key_values"], res=exp, link_nm=settings.link_nm,
+                  min_qt=settings.min_qt, split_min_qt=settings.split_min_qt, edge_removed=settings.edge_removed,
+                  edge_margin_nm=settings.edge_margin_nm, min_voxels=getattr(settings, "min_voxels", None),
+                  sim_radius_nm=methods[0]["radius_nm"], raw_name=raw.name, labels_name=lab.name)
+        write_methods(out / f"methods_{self.name}.pdf", em, methods, png_dir=out / "methods_pages")

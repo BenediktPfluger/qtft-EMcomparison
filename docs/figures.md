@@ -24,6 +24,17 @@ or only touching it open), S04 a gallery of virtual fields of view, S05 distribu
 axis, S06 2D agglomerates against the true 3D clusters, S07 the detection rule (depth of the counted centres, profile
 diameters).
 
+Methods report of the FIB-SEM comparisons, `methods_hek_fibsem.pdf` / `methods_neuron_fibsem.pdf` (page PNGs in
+`methods_pages/`, `figures/fibsem_methods.py`), written with every comparison, not with a reference alone:
+
+| Page | Content |
+|---|---|
+| F01 segmentation (once) | the slice of the FIB-SEM with the most cage centres (≥ 120 nm from a face), cropped to 2 × 3 µm where they are densest, raw and with the cage outlines (colour = agglomerate, grey = none, white = left out); equivalent diameters of all cages with the size cut, the simulated Qt (55 nm) and the Qt shell (42 nm); voxels per cage. Only that slice of the raw and label image is read. Left out if either image is missing |
+| F02 linking rule (per run) | a 300 nm slab of the EM volume and of the run's virtual volume (first replica), each where it holds the most agglomerated Qt (≥ 120 nm from the faces), at the same scale: every Qt a disc of its radius coloured by agglomerate, links ≤ 75 nm drawn |
+| F03 edges (per run) | share of the agglomerates (and of their Qt) at the border, EM against every replica; their size inside and at the border; table per replica with the Qt removed at the faces (edge-removed segmentation). Variant `box`: no edges |
+| F04 virtual volumes (per run) | the window of every replica in its periodic box (three projections); table per replica: offset, Qt analysed, removed at faces, Qt/µm³ in the volume and in the box, against the EM (included cages / imaged volume) |
+| F05 statistics and fits (per run) | per replica, pooled and EM: share of Qt in agglomerates, median nearest Qt, D_f, d_n, d_m; the D_f fit (≥ 10 Qt) and ⟨N(R)⟩ with the fit window shaded; which units are resampled |
+
 Extra pages (after the cover):
 
 | Page | Reports | Content |
@@ -57,8 +68,8 @@ its `FIGURES` list. Reports and panel exports pick it up; the data it needs must
 ## SEM figure set (`qtft_em.figures.sem.FIGURES`), mode neuron_sem
 
 The figures of notebook 04a (C02–C10), every panel on its own; the reference alone or with any number of runs.
-Strip panels show SEM per FOV and per cell, then every run per virtual FOV; curves are pooled over cells (SEM) or blocks
-of sections (simulation) with a 95 % band; dashed curves: the random placement.
+Strip panels show SEM per FOV and per cell, then every run per virtual FOV; curves are pooled over cells (SEM) or replicas
+(simulation; blocks of sections with fewer than 5 replicas) with a 95 % band; dashed curves: the random placement.
 
 | Name | Content |
 |---|---|
