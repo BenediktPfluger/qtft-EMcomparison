@@ -10,6 +10,7 @@ qtft-EMcomparison/
 │   ├── metrics_3d.py          3D metrics (sizes, NN, gyration, packing, D_f, g(r), within-radius curves)
 │   ├── metrics_2d.py          2D SEM metrics per FOV and agglomerate, random reference (from 02a)
 │   ├── sectioning.py          virtual SEM sections of a simulated box (from 03a)
+│   ├── fits.py                trend fits: power laws (R_g = a N^ν, packing), size tail τ (ML), automatic fit windows
 │   ├── statistics.py          all errors and tests: bootstrap over agglomerates, replicas, cells or blocks, replica
 │   │                          spread, median intervals, comparisons (02a, 04a)
 │   ├── provenance.py          md5, git commit, manifest.json
@@ -61,7 +62,7 @@ qtft-EMcomparison/
 | `reference/<version>/cages.csv` | cage table + `included` (selection: speckles, P filter) and, for included cages, `component`, `component_size`, `agglomerate`, `agglomerated`, `isolated` | `build_reference()` | no |
 | `reference/<version>/agglomerates.csv` | one row per agglomerate: size, centre, extent, NN, R_g, κ², axis ratios, eigenvalues (centres and voxels), packing, `touches_border` | `build_reference()` | no |
 | `reference/<version>/size_distribution.csv` | agglomerates per size | `build_reference()` | no |
-| `reference/<version>/fractal_dimensions.csv` | D_f, d_n, d_m with errors, error method, fit window | `build_reference()` | no |
+| `reference/<version>/fractal_dimensions.csv` | D_f, ν, τ (with k_min), β, d_n, d_m with errors or 95 % intervals, error method, fit window and how it was chosen (`auto`, `none`: no scaling range, `fixed`) | `build_reference()` | no |
 | `reference/<version>/key_values.json` | headline numbers | `build_reference()` | no |
 | `reference/<version>/curves/*.csv` | NN distances (all Qt, inside agglomerates), g(r), neighbours and volume within radius with local slope and fit window | `build_reference()` | no |
 | `reference/<version>/figures/<name>/` | every figure as a 45 × 40 mm panel (PDF, SVG, PNG) | `reference_figures()` | no |
@@ -104,7 +105,7 @@ used twice get (1), (2).
 | `reference/<version>/cluster_metrics.csv` | one row per agglomerate: size, R_g, max diameter, elongation, area fraction, density, coordination, NN inside, border, used for shape | `neuron_sem.build_reference()` | no |
 | `reference/<version>/particle_metrics.csv` | one row per Qt of the selection: position, diameter, NN, agglomerate | `neuron_sem.build_reference()` | no |
 | `reference/<version>/summary.csv` | median per measure, condition and round with 95 % interval | `neuron_sem.build_reference()` | no |
-| `reference/<version>/fractal_dimension.csv` | size–R_g fit per round and condition | `neuron_sem.build_reference()` | no |
+| `reference/<version>/fractal_dimension.csv` | size–R_g fit per round and condition: D = 1/ν, ν, intervals | `neuron_sem.build_reference()` | no |
 | `reference/<version>/curves/` | `fov_arrays.npz` (per-FOV NN histograms, g(r), sweeps, observed and random), per-cell NN cumulative, g(r), linking sweep (CSV) | `neuron_sem.build_reference()` | no |
 | `reference/<version>/key_values.json`, `manifest.json` | numbers of the fields and cells, and every measure as `<measure>_median_over_cells` with `_ci_lo_over_cells` / `_ci_hi_over_cells` (median over cells, 95 % interval from resampling cells; the comparison table holds medians over FOVs, Qt or agglomerates, the cover of a report says which); inputs (md5), settings incl. the minimum distance, the selection record, commit | `neuron_sem.build_reference()` | no |
 | `reference/<version>/figures/`, `report_neuron_sem.pdf`, `report_pages/` | the SEM figure set of the reference alone | `neuron_sem.reference_figures()` | no |

@@ -38,6 +38,32 @@ def _legend(ax, ds):
         ax.legend(loc="best", handlelength=1.2)
 
 
+def _min_n(d):
+    """Smallest agglomerate of the trend fits (settings of an analysis; a loaded result has the default)."""
+    from ..metrics_3d import DF_MIN_N
+    return d.res.get("settings", {}).get("df_min_n", DF_MIN_N)
+
+
+def _trend(d, q):
+    """The fitted trend q ('nu', 'tau', 'beta') of a dataset from its fractal table, or None."""
+    fr = d.res.get("fractal")
+    if fr is None or "quantity" not in fr or q not in set(fr["quantity"]):
+        return None
+    row = fr.set_index("quantity").loc[q]
+    return row if np.isfinite(row["value"]) else None
+
+
+def _trend_label(sym, row):
+    lo, hi = row.get("ci_lo", np.nan), row.get("ci_hi", np.nan)
+    ci = f" ({lo:.2f}, {hi:.2f})" if np.isfinite(lo) and np.isfinite(hi) else ""
+    return f"{sym} = {row['value']:.2f}{ci}".replace("-", "−")
+
+
+def _fit_legend(ax, lines):
+    if lines:
+        ax.legend(handles=lines, loc="best", handlelength=1.2)
+
+
 def _table(d):
     t = d.res["table"]
     if "excluded_geometry" in t.columns:
@@ -89,16 +115,24 @@ def p_agglomeration(ax, ds, classes=SIZE_CLASSES):
 
 
 def p_size_distribution(ax, ds):
+    """Fraction of agglomerates with at least k Qt (step line, as the SEM), dashed: the fitted power-law tail."""
+    from ..fits import tail_ccdf
+    lines = []
     for d in ds:
-        sd = d.res["size_distribution"]
-        if len(sd):
-            ax.plot(sd["n_qt"], sd["n_agglomerates"] / sd["n_agglomerates"].sum(), "o", ms=2, mfc="none",
-                    mew=0.6, color=d.color, label=d.label)
+        v = np.sort(_table(d)["n_qt"].to_numpy(float))
+        if not len(v):
+            continue
+        ax.step(v, 1 - np.arange(len(v)) / len(v), where="post", color=d.color, lw=0.8, label=d.label)
+        row = _trend(d, "tau")
+        if row is not None:
+            kmin = int(row["kmin"])
+            k, f = tail_ccdf(kmin, row["value"], v.max(), (v >= kmin).mean())
+            lines += ax.plot(k, f, color=d.color, lw=GUIDE_LW, ls="--", label=_trend_label("$\\tau$", row))
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xlabel("Qt per agglomerate")
-    ax.set_ylabel("fraction of agglomerates")
-    _legend(ax, ds)
+    ax.set_xlabel("agglomerate size $k$ (Qt)")
+    ax.set_ylabel("fraction of agglomerates ≥ $k$")
+    _fit_legend(ax, lines)
 
 
 def p_nn_all(ax, ds):
@@ -124,16 +158,33 @@ def p_nn_inside(ax, ds):
     _legend(ax, ds)
 
 
+def _power_curve(ax, d, row, x, min_n):
+    """Dashed y = e^intercept x^value over the fitted range (x >= min_n) in the dataset's colour."""
+    x = np.asarray(x, float)
+    x = x[x >= min_n]
+    if len(x) < 2:
+        return []
+    xs = np.geomspace(x.min(), x.max(), 40)
+    return ax.plot(xs, np.exp(row["intercept"]) * xs ** row["value"], color=d.color, lw=GUIDE_LW, ls="--")
+
+
 def p_rg_vs_n(ax, ds):
-    """Radius of gyration against agglomerate size, logarithmic size axis, linear R_g axis."""
+    """Radius of gyration against agglomerate size, logarithmic size axis, linear R_g axis; dashed: R_g = a N^nu
+    (agglomerates with N >= df_min_n)."""
+    lines = []
     for d in ds:
         t = _table(d).dropna(subset=["Rg_nm"])
         ax.scatter(t["n_qt"], t["Rg_nm"], s=MS, color=d.color, lw=0, label=d.label)
+        row = _trend(d, "nu")
+        if row is not None:
+            for ln in _power_curve(ax, d, row, t["n_qt"], _min_n(d)):
+                ln.set_label(_trend_label("$\\nu$", row))
+                lines.append(ln)
     ax.set_xscale("log")
     ax.set_ylim(bottom=0)
     ax.set_xlabel("Qt per agglomerate")
     ax.set_ylabel("$R_\\mathrm{g}$ (nm)")
-    _legend(ax, ds)
+    _fit_legend(ax, lines)
 
 
 def p_rg_vs_n_fit(ax, ds):
@@ -179,13 +230,22 @@ def p_axis_ratios(ax, ds):
 
 
 def p_packing(ax, ds):
+    """Packing fraction against agglomerate size; dashed: c N^beta (N >= df_min_n); legend: beta and the value
+    1 - 3/D_f a fractal of the fitted D_f would have."""
+    lines = []
     for d in ds:
         t = _table(d).dropna(subset=["packing_fraction"])
         ax.scatter(t["n_qt"], t["packing_fraction"], s=MS, color=d.color, lw=0, label=d.label)
+        row, nu = _trend(d, "beta"), _trend(d, "nu")
+        if row is not None:
+            exp = f", 1 − 3/$D_\\mathrm{{f}}$ = {1 - 3 * nu['value']:.2f}" if nu is not None else ""
+            for ln in _power_curve(ax, d, row, t["n_qt"], _min_n(d)):
+                ln.set_label(_trend_label("$\\beta$", row) + exp)
+                lines.append(ln)
     ax.set_xscale("log")
     ax.set_xlabel("Qt per agglomerate")
     ax.set_ylabel("packing fraction")
-    _legend(ax, ds)
+    _fit_legend(ax, lines)
 
 
 def p_pair_correlation(ax, ds):
@@ -213,6 +273,8 @@ def _within(ax, ds, key, ylabel, sym):
             c0 = np.log(y).mean() - c["slope"] * np.log(R[m]).mean()
             ax.plot(R[m], np.exp(c0) * R[m] ** c["slope"], color=d.color, ls="--", lw=GUIDE_LW,
                     label=f"${sym}$ = {c['slope']:.2f}")
+        else:
+            ax.plot([], [], color=d.color, ls="--", lw=GUIDE_LW, label=f"${sym}$: no scaling range")
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("$R$ (nm)")
@@ -223,6 +285,9 @@ def _within(ax, ds, key, ylabel, sym):
 def _slope(ax, ds, key, ylabel):
     for d in ds:
         c = d.res.get(key)
+        if c is not None and np.asarray(c["fit_mask"], bool).sum() >= 2 and np.isfinite(c["slope"]):
+            Rm = np.asarray(d.res["R"])[np.asarray(c["fit_mask"], bool)]      # the fit window at the fitted slope
+            ax.plot([Rm.min(), Rm.max()], [c["slope"]] * 2, color=d.color, lw=3, alpha=0.35, solid_capstyle="butt")
         if c is not None:
             ax.plot(d.res["R"], c["local_slope"], color=d.color, lw=0.8, label=d.label)
     ax.axhline(3, color="0.5", ls=":", lw=GUIDE_LW)
@@ -262,7 +327,10 @@ def agglomeration_caption(classes) -> str:
 FIGURES = [
     ("agglomeration", "Qt per group size", agglomeration_caption(SIZE_CLASSES), p_agglomeration),
     ("size_distribution", "agglomerate sizes",
-     "Fraction of agglomerates with a given number of Qt (log-log).", p_size_distribution),
+     "Fraction of agglomerates with at least k Qt (log-log); dashed: power-law tail P(k) ~ k^−τ fitted by maximum "
+     "likelihood from k_min on (k_min where the fit matches the data best, Clauset et al. 2009); in brackets the "
+     "95 % interval (simulation: replicas resampled; EM: agglomerates); fitted only if ≥ 10 agglomerates in the "
+     "tail span ≥ 3× in size.", p_size_distribution),
     ("nn_all", "nearest neighbour, all Qt",
      "Distance of every Qt to the nearest other Qt (fraction per 5 nm bin); label: peak (bin centre). Dotted: Qt "
      "shell diameter 42 nm.", p_nn_all),
@@ -271,10 +339,11 @@ FIGURES = [
      "bin); label: peak (bin centre). Dotted: Qt shell diameter 42 nm.", p_nn_inside),
     ("rg_vs_n", "radius of gyration",
      "Radius of gyration (root-mean-square distance of the Qt centres from their centroid) against the number of "
-     "Qt of every agglomerate (logarithmic Qt axis, linear R_g axis).", p_rg_vs_n),
+     "Qt of every agglomerate (logarithmic Qt axis, linear R_g axis); dashed: R_g = a N^ν fitted (log R_g on "
+     "log N) to agglomerates with ≥ 10 Qt, D_f = 1/ν; in brackets the 95 % interval.", p_rg_vs_n),
     ("rg_vs_n_fractal", "fractal dimension",
-     "Qt per agglomerate against the radius of gyration (log-log); dashed: N ~ R_g^D_f fitted to agglomerates "
-     "with ≥ 10 Qt.", p_rg_vs_n_fit),
+     "Qt per agglomerate against the radius of gyration (log-log); dashed: N ~ R_g^D_f, D_f = 1/ν from the fit "
+     "of R_g = a N^ν to agglomerates with ≥ 10 Qt.", p_rg_vs_n_fit),
     ("kappa2", "shape anisotropy",
      "Relative shape anisotropy κ² of the gyration tensor of the Qt centres (0 sphere, 1 line), agglomerates "
      "with ≥ 10 Qt (fraction per bin of 0.05).", p_kappa2),
@@ -282,20 +351,26 @@ FIGURES = [
      "Principal axis ratios c/a against b/a of the gyration tensor, agglomerates with ≥ 10 Qt; (1, 1) spherical, "
      "dashed b/a = c/a (prolate).", p_axis_ratios),
     ("packing", "packing fraction",
-     "Volume of 55 nm spheres / convex hull around the particles, agglomerates with ≥ 10 Qt.", p_packing),
+     "Volume of 55 nm spheres / convex hull around the particles, agglomerates with ≥ 10 Qt; dashed: c N^β "
+     "fitted on logs; a fractal of dimension D_f has β = 1 − 3/D_f (given for the fitted D_f).", p_packing),
     ("pair_correlation", "pair correlation",
      "g(r) inside agglomerates with ≥ 10 Qt, density = N / hull volume of the centres, pooled. Dotted: 42 nm; "
      "dashed: g = 1; label: peak. Finite size pulls g below 1 at large r.", p_pair_correlation),
     ("neighbours_within_radius", "neighbours within radius",
      "Mean number of other Qt centres within R of a Qt centre, agglomerates with ≥ 10 Qt; dashed: power-law fit "
-     "(slope d_n) over the fit window.", p_neighbours),
+     "(slope d_n) over the fit window of each dataset: between 2 × its nearest-neighbour peak and 2 × the median "
+     "R_g of these agglomerates, the widest stretch spanning ≥ 1.7× in R whose local slope stays within ±0.25; "
+     "without such a stretch the agglomerates are too small for a scaling range and d_n is not given.",
+     p_neighbours),
     ("neighbours_local_slope", "neighbours: local slope",
-     "Local slope of <N(R)>; dotted: 3 (space-filling).", p_neighbours_slope),
+     "Local slope of <N(R)>; bar: the fit window at the fitted d_n; dotted: 3 (space-filling).",
+     p_neighbours_slope),
     ("volume_within_radius", "volume within radius",
      "Mean occupied volume (segmented voxels; simulation: 55 nm spheres on the same 4 nm grid) within R of a Qt "
-     "centre, agglomerates with ≥ 10 Qt; dashed: power-law fit (slope d_m).", p_volume),
+     "centre, agglomerates with ≥ 10 Qt; dashed: power-law fit (slope d_m) over the fit window, chosen as for d_n.",
+     p_volume),
     ("volume_local_slope", "volume: local slope",
-     "Local slope of <M(R)>; dotted: 3.", p_volume_slope),
+     "Local slope of <M(R)>; bar: the fit window at the fitted d_m; dotted: 3.", p_volume_slope),
 ]
 
 

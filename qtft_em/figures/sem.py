@@ -182,16 +182,53 @@ def p_linking_sweep(ax, ds):
 
 
 # ------------------------------------------------------------------------------------------------ agglomerates
+def _units(d, idx=None):
+    """Resampling units of the rows (SEM cells, simulation replicas or blocks), None if fewer than 2."""
+    u = d.res["CL"]["unit"] if idx is None else d.res["CL"].loc[idx, "unit"]
+    return u.to_numpy() if u.nunique() >= 2 else None
+
+
+def _ci_label(sym, value, lo, hi):
+    ci = f" ({lo:.2f}, {hi:.2f})" if np.isfinite(lo) and np.isfinite(hi) else ""
+    return f"{sym} = {value:.2f}{ci}".replace("-", "−")
+
+
+def size_tail(d, s) -> dict:
+    """Power-law tail of the agglomerate sizes (fits.powerlaw_tail) with its 95 % interval (units resampled)."""
+    from .. import fits
+    CL = d.res["CL"]
+    k = CL.n_qt.to_numpy(float)
+    tail = fits.powerlaw_tail(k)
+    tail["ci_lo"] = tail["ci_hi"] = np.nan
+    if np.isfinite(tail["tau"]):
+        kmin = tail["kmin"]
+        units = _units(d)
+        stat = lambda i: (fits._tau_mle(np.round(k[i][k[i] >= kmin]).astype(int), kmin)        # noqa: E731
+                          if (k[i] >= kmin).sum() >= 2 else np.nan)
+        if units is not None:
+            tail["ci_lo"], tail["ci_hi"], _ = fits.resampled(stat, len(k), units, n_boot=500, seed=s.seed)
+    return tail
+
+
 def p_cluster_sizes(ax, ds):
+    """Fraction of agglomerates with at least k Qt; dashed: the fitted power-law tail."""
+    from ..fits import tail_ccdf
+    s, lines = _s(ds), []
     for d in ds:
         v = np.sort(d.res["CL"].n_qt.to_numpy())
         if len(v):
             ax.step(v, 1 - np.arange(len(v)) / len(v), where="post", color=d.color, lw=0.8, label=d.label)
+            tail = size_tail(d, s)
+            if np.isfinite(tail["tau"]):
+                k, f = tail_ccdf(tail["kmin"], tail["tau"], v.max(), (v >= tail["kmin"]).mean())
+                lines += ax.plot(k, f, color=d.color, lw=GUIDE_LW, ls="--",
+                                 label=_ci_label("$\\tau$", tail["tau"], tail["ci_lo"], tail["ci_hi"]))
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("agglomerate size $k$ (Qt)")
     ax.set_ylabel("fraction of agglomerates ≥ $k$")
-    _legend(ax, ds)
+    if lines:
+        ax.legend(handles=lines, loc="best", handlelength=1.2)
 
 
 def qt_class_shares(F, seed=0, n_boot=N_BAND):
@@ -258,15 +295,52 @@ def p_size_vs_rg_fit(ax, ds):
 
 
 def p_rg_vs_size(ax, ds):
-    """Radius of gyration against agglomerate size, linear axes (all agglomerates of the analysed FOVs)."""
+    """Radius of gyration against agglomerate size, linear axes (all agglomerates of the analysed FOVs); dashed:
+    R_g = a n^nu of the size–R_g fit (agglomerates not at the border)."""
+    from .. import metrics_2d as m2
+    s, lines = _s(ds), []
     for d in ds:
         CL = d.res["CL"]
         ax.scatter(CL.n_qt, CL.rg_nm, s=MS, color=d.color, lw=0, alpha=0.7, label=d.label)
+        sh = _shape(d)
+        fit = m2.fractal_fit(sh, s, np.random.default_rng(s.seed), unit="unit")
+        if np.isfinite(fit["nu"]):
+            xs = np.linspace(sh.n_qt.min(), sh.n_qt.max(), 60)
+            a = np.exp(-fit["intercept"] * fit["nu"])                     # n = e^c R_g^D  ->  R_g = e^(-c nu) n^nu
+            lines += ax.plot(xs, a * xs ** fit["nu"], color=d.color, lw=GUIDE_LW, ls="--",
+                             label=_ci_label("$\\nu$", fit["nu"], fit["nu_lo"], fit["nu_hi"]))
     ax.set_xlim(left=0)
     ax.set_ylim(bottom=0)
     ax.set_xlabel("Qt per agglomerate")
     ax.set_ylabel("$R_\\mathrm{g}$ (nm)")
-    _legend(ax, ds)
+    if lines:
+        ax.legend(handles=lines, loc="best", handlelength=1.2)
+
+
+def p_area_fraction_vs_size(ax, ds):
+    """Qt area fraction against agglomerate size (agglomerates not at the border); dashed: c n^beta fitted on logs,
+    legend with the value 1 - 2/D a fractal section of the fitted size–R_g dimension D would have."""
+    from .. import fits, metrics_2d as m2
+    s, lines = _s(ds), []
+    for d in ds:
+        sh = _shape(d).replace([np.inf, -np.inf], np.nan).dropna(subset=["qt_area_fraction"])
+        ax.scatter(sh.n_qt, sh.qt_area_fraction, s=MS, color=d.color, lw=0, alpha=0.7, label=d.label)
+        n, a = sh.n_qt.to_numpy(float), sh.qt_area_fraction.to_numpy(float)
+        beta, c, _ = fits.power_fit(n, a)
+        if np.isfinite(beta):
+            units = _units(d, sh.index)
+            lo, hi, _ = (fits.resampled(lambda i: fits.power_fit(n[i], a[i])[0], len(n), units, seed=s.seed)
+                         if units is not None else (np.nan, np.nan, np.nan))
+            fit = m2.fractal_fit(sh, s, np.random.default_rng(s.seed), unit="unit")
+            exp = f", 1 − 2/$D$ = {1 - 2 * fit['nu']:.2f}" if np.isfinite(fit["nu"]) else ""
+            xs = np.geomspace(n.min(), n.max(), 40)
+            lines += ax.plot(xs, np.exp(c) * xs ** beta, color=d.color, lw=GUIDE_LW, ls="--",
+                             label=_ci_label("$\\beta$", beta, lo, hi) + exp)
+    ax.set_xscale("log")
+    ax.set_xlabel("Qt per agglomerate")
+    ax.set_ylabel("Qt area fraction")
+    if lines:
+        ax.legend(handles=lines, loc="best", handlelength=1.2)
 
 
 def p_profiles(ax, ds):
@@ -311,7 +385,10 @@ FIGURES = [
      "pooled with 95 % band; dashed: random placement; dotted: 75 nm. SEM: agglomerates found per image.",
      p_linking_sweep),
     ("agglomerate_sizes", "agglomerate sizes", "Fraction of agglomerates with at least k Qt, all agglomerates of the "
-     "analysed FOVs.", p_cluster_sizes),
+     "analysed FOVs; dashed: power-law tail P(k) ~ k^−τ fitted by maximum likelihood from k_min on (k_min where the "
+     "fit matches the data best, Clauset et al. 2009; only if ≥ 10 agglomerates in the tail span ≥ 3× in size); "
+     "in brackets the 95 % interval (SEM cells, simulation "
+     "replicas or blocks resampled).", p_cluster_sizes),
     ("size_classes", "Qt per group size", "Share of the counted Qt in linked groups (centres ≤ 75 nm apart, in the "
      "image plane) of 1 (isolated), 2–4, 5–10, 11–20 and more than 20 Qt, pooled over the FOVs; whisker: 95 % interval "
      "(SEM cells, simulation replicas or blocks of sections resampled). Groups found per image (SEM: on the counted Qt "
@@ -329,10 +406,16 @@ FIGURES = [
     ("shape_nn_inside", "NN inside", "Mean nearest-neighbour distance inside the agglomerate, agglomerates not at the "
      "border.", _shape_panel("intra_nn_nm", "NN distance inside (nm)")),
     ("size_vs_rg_fit", "size vs radius of gyration", "Qt per agglomerate against R_g (log-log), agglomerates not at the "
-     "border; dashed: fit of log n on log R_g (slope D), with ≥ 20 agglomerates spanning ≥ 3x in size.",
+     "border; dashed: D = 1/ν from the fit of R_g = a n^ν (log R_g on log n), with ≥ 20 agglomerates spanning "
+     "≥ 3x in size.",
      p_size_vs_rg_fit),
     ("rg_vs_size", "radius of gyration", "Radius of gyration against the number of Qt of every agglomerate of the "
-     "analysed FOVs, linear axes.", p_rg_vs_size),
+     "analysed FOVs, linear axes; dashed: R_g = a n^ν fitted to the agglomerates not at the border (as the size–R_g "
+     "fit); in brackets the 95 % interval.", p_rg_vs_size),
+    ("area_fraction_vs_size", "Qt area fraction vs size", "Qt area fraction (Qt area / hull grown by the Qt radius) "
+     "against the Qt per agglomerate, agglomerates not at the border; dashed: c n^β fitted on logs, in brackets the "
+     "95 % interval; a section through a fractal of size–R_g dimension D has β = 1 − 2/D (given for the fitted D).",
+     p_area_fraction_vs_size),
     ("profile_diameters", "Qt profile sizes", "Qt profile diameters. SEM: equivalent diameter of the curated outlines; "
      "simulation: widest cut of the sphere inside the section (merged detections: the largest). Dotted: 55 nm.",
      p_profiles),

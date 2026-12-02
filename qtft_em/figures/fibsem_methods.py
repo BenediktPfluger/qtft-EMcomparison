@@ -439,30 +439,29 @@ def page_statistics(em: dict, run: dict):
     ax.axhspan(ax.get_ylim()[0], s["df_min_n"], color="0.9", zorder=0, lw=0)
     ax = fig.add_axes((0.58, 0.40, 0.36, 0.24))
     ff.p_neighbours(ax, ds)
-    for d in (res, em["res"]):                    # same settings: the window of whichever has the curve
+    for d, col in ((em["res"], "0.5"), (res, run["color"])):          # each dataset's own window
         c = d.get("neighbours")
         if c is not None and np.asarray(c["fit_mask"], bool).any():
             R = np.asarray(d["R"])[np.asarray(c["fit_mask"], bool)]
-            ax.axvspan(R.min(), R.max(), color="0.9", zorder=0, lw=0)
-            break
-    win = ""
-    for d in (res, em["res"]):
+            ax.axvspan(R.min(), R.max(), color=col, alpha=0.15, zorder=0, lw=0)
+    def windows(d, name):
         fr = d["fractal"].set_index("quantity")
-        win = "; ".join(f"{q}: R {fr.loc[q, 'fit_R0_nm']:.0f}–{fr.loc[q, 'fit_R1_nm']:.0f} nm" for q in ("d_n", "d_m")
-                        if q in fr.index and "fit_R0_nm" in fr.columns and np.isfinite(fr.loc[q, "fit_R0_nm"]))
-        if win:
-            break
+        w = [f"{q} {fr.loc[q, 'fit_R0_nm']:.0f}–{fr.loc[q, 'fit_R1_nm']:.0f} nm" if q in fr.index and
+             "fit_R0_nm" in fr.columns and np.isfinite(fr.loc[q, "fit_R0_nm"]) else f"{q} none" for q in ("d_n", "d_m")]
+        return f"{name}: {', '.join(w)}"
+    win = "; ".join([windows(em["res"], em["label"]), windows(res, run["label"])])
     n_rep = len(reps)
     _cap(fig, f"Top: per replica (dots), all replicas pooled (line) and the EM (dashed): share of the Qt in "
               f"agglomerates, median distance to the nearest Qt, and the three dimensions (D_f from R_g against N, "
               f"d_n from the neighbours within R, d_m from the volume within R). Bottom: the D_f fit (agglomerates "
-              f"with ≥ {s['df_min_n']} Qt; grey: smaller ones, not fitted) and $\\langle N(R)\\rangle$ with its fit "
-              f"window (grey); fit "
-              f"windows {win or 'not available'}. 95 % intervals and errors: simulation "
+              f"with ≥ {s['df_min_n']} Qt; grey: smaller ones, not fitted) and $\\langle N(R)\\rangle$ with the fit "
+              f"window of each dataset (shaded in its colour; none: no scaling range); fit windows {win}. "
+              f"95 % intervals and errors: simulation "
               + (f"{n_rep} replicas resampled (independent samples)" if n_rep > 1 else
                  "one replica: nothing to resample, so no simulation errors (a run needs ≥ 2 replicas for them)")
-              + "; EM: agglomerates of the one imaged volume resampled. The fit windows are fixed indices of the "
-                "R grid (FibsemSettings.nr_fit, mr_fit), the same for EM and simulation.", 0.36)
+              + "; EM: agglomerates of the one imaged volume resampled. Fit window of each dataset: between 2 × its "
+                "nearest-neighbour peak and 2 × the median R_g of its large agglomerates, the widest stretch spanning "
+                "≥ 1.7× in R with the local slope within ±0.25 (FibsemSettings.window_*).", 0.36)
     return fig
 
 
