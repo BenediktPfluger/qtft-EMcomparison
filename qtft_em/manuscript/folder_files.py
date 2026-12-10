@@ -80,6 +80,20 @@ def _error_bars(n: int) -> str:
     return f" Simulation bars, mean ± s.d. of {n} runs; dots, single runs." if n >= MIN_REPLICAS else ""
 
 
+def _density_note(x: _Inputs) -> str:
+    """Where the Qt of the compared cell lie, if they fill little of the imaged volume."""
+    notes = []
+    for name, p in x.csv("particles").groupby("dataset", sort=False):
+        box = x.json("boxes")[name]
+        size = [n * box["voxel_nm"] for n in box["volume_voxels_zyx"][::-1]]
+        for axis, length in zip("xyz", size):
+            lo, hi = p[f"{axis}_nm"].min(), p[f"{axis}_nm"].max()
+            if name != "simulation" and (hi - lo) < 0.8 * length:
+                notes.append(f"the Qt of the {NAMES[name]} lie between {axis} = {lo / 1000:.1f} and {hi / 1000:.1f} µm "
+                             f"of {length / 1000:.1f} µm")
+    return " Densities refer to the whole imaged volume; " + "; ".join(notes) + "." if notes else ""
+
+
 def legend_fibsem(x: _Inputs, record: dict, model: dict, numbers: dict) -> list[str]:
     s, em = record["settings"], record["compared_dataset"]
     dens = x.csv("densities")
@@ -100,9 +114,9 @@ def legend_fibsem(x: _Inputs, record: dict, model: dict, numbers: dict) -> list[
     return [
         f"c, Qt in the imaged volume{'s' if len(em_um3) > 1 else ''} ({vol}) and in a virtual volume of the "
         f"simulation at {model['time_s']:g} s, not larger than that of the {NAMES[em]} ({sim_um3:.1f} µm³). "
-        f"Particles of one agglomerate share a color; dark gray particles are not part of agglomerates. Raw images are shown on the three far faces of "
-        f"the boxes.{edge} Agglomerates in all panels: DBSCAN, ε = {s['eps_nm']:g} nm, at least {s['min_samples']} Qt.",
-        f"d, Qt and agglomerates per volume.{_error_bars(n_rep)}",
+        f"Particles of one agglomerate share a color; dark gray particles are not part of agglomerates. Raw "
+        f"images are shown on the three far faces of the boxes.{edge} Agglomerates in all panels: DBSCAN, ε = {s['eps_nm']:g} nm, at least {s['min_samples']} Qt.",
+        f"d, Qt and agglomerates per volume.{_density_note(x)}{_error_bars(n_rep)}",
         f"e, Nearest-neighbor distances between Qt centers. Distances above {nn_max} nm are not shown ({beyond}).",
         "f, Pair-correlation function g(r) of the Qt in agglomerates; numbers, position of the highest peak.",
         f"g, Number of Qt against radius of gyration of every agglomerate. Dashed lines, fits N ~ Rg^Df to agglomerates "
@@ -120,6 +134,10 @@ def legend_sem(x: _Inputs, record: dict, model: dict, numbers: dict) -> list[str
     section = x.json("section")
     per_unit = {"replica": "runs", "block": "blocks of consecutive sections"}[n["simulation"]["unit"]]
     fields, cells = n["sem"]["qt_per_um2_fields"]["n"], n["sem"]["qt_per_um2_cells"]["n"]
+    least = section["min_agglomerates_per_field"]
+    selected = ("" if not least else f" Experiment and simulation: only fields with at least {least} "
+                f"agglomerate{'s' if least > 1 else ''} are used in panels d–j.")
+    cut = " Agglomerates touching the edge of a field are left out of g and j." if section["edge_agglomerates_excluded"] else ""
     thick = f"{section['section_nm']:g}-nm"
     fits = ", ".join(f"{k} {v['D']:.2f}" for k, v in (("SEM", n["sem"]), ("simulation", n["simulation"]))
                      if v["D"] is not None)
@@ -127,18 +145,18 @@ def legend_sem(x: _Inputs, record: dict, model: dict, numbers: dict) -> list[str
         f"c, Left, SEM image of a glutamate-stimulated neuron, without and with the outlines of "
         f"the Qt (colors, agglomerates; white, other Qt). Right, virtual SEM image of the simulation at "
         f"{model['time_s']:g} s: a {thick} section is cut from the box (dashed, field of view) and the profiles of "
-        f"its Qt (side view: orange, in the section) are projected. Profiles below {section['min_profile_nm']:g} nm "
-        "are not counted, overlapping ones merge. Scale bars, 500 nm.",
+        f"its Qt (side view: orange, in the section) are projected; of all virtual fields, the one with the "
+        f"largest agglomerate is shown. Profiles below {section['min_profile_nm']:g} nm are not counted, overlapping ones merge. Scale bars, 500 nm.",
         f"d, Qt and agglomerates per image area. Dots, SEM fields ({fields}) and cells ({cells}), virtual fields "
-        f"({n['simulation']['qt_per_um2_fields']['n']}); lines, median and 95% bootstrap interval.",
+        f"({n['simulation']['qt_per_um2_fields']['n']}); lines, median and 95% bootstrap interval.{selected}",
         "e, Nearest-neighbor distances between Qt; numbers, center of the highest bin.",
         "f, Pair-correlation function in the image plane (bands, 95% bootstrap interval); dashed, randomly placed Qt.",
         f"g, Number of Qt against radius of gyration of every agglomerate; dashed lines, fits N ~ Rg^D"
         + (f" (D: {fits})." if fits else "."),
         "h, Diameter of the Qt profiles.",
         "i, Share of the Qt in linked groups of each size (bars, 95% bootstrap interval).",
-        "j, Convex-hull area of the agglomerates; numbers, median and number of agglomerates.",
-        "k, Number of bonds of the bound particles in the simulation.",
+        f"j, Convex-hull area of the agglomerates; numbers, median and number of agglomerates.{cut}",
+        "k, Number of bonds of the bound particles in the simulation." + _error_bars(len(record["replicas"])),
         "Agglomerates: at least 5 Qt linked by distances of at most 75 nm. Bootstrap: SEM cells, simulation "
         f"{per_unit} (n = {n['simulation']['n_units']}) resampled. Simulation, {_replicas(len(record['replicas']))}."]
 

@@ -149,7 +149,7 @@ no giant split) and its segmentation in every panel; the SEM figure uses the rul
 
 | File in `inputs/` | Content |
 |---|---|
-| `prepared.json` | run, frame, settings, sources and checksums, commit |
+| `prepared.json` | run, frame, settings, sources and checksums, commits (this package, qtft) |
 | `model.json`, `calcium.csv` | values of the model panel (from the run), calcium and loading over time |
 | `snapshots.csv` | all particles of a 1.5 µm cube at the snapshot times, the cube closest to the average Qt number |
 | `coordination.csv` | bound particles per number of bonds, with percent per replica and species |

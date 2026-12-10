@@ -32,12 +32,19 @@ def write_code(folder: Path, mode: str) -> Path:
 
 
 def draw(folder: Path, mode: str) -> list[Path]:
-    """Draw a prepared figure with its own script; returns the files in outputs/."""
+    """Draw a prepared figure with its own script; returns the files in outputs/ (the old ones stay if it fails)."""
     script = write_code(folder, mode)
-    shutil.rmtree(folder / "outputs", ignore_errors=True)
+    outputs, old = folder / "outputs", folder / "outputs.old"
+    if outputs.exists():                                # kept until the new figure is drawn
+        shutil.rmtree(old, ignore_errors=True)
+        outputs.rename(old)
     run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
     if run.returncode:
+        if old.exists():
+            shutil.rmtree(outputs, ignore_errors=True)
+            old.rename(outputs)
         raise RuntimeError(f"{script} failed:\n{run.stdout}{run.stderr}")
+    shutil.rmtree(old, ignore_errors=True)
     write_folder_files(folder, mode)
     return sorted((folder / "outputs").iterdir())
 

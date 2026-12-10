@@ -229,7 +229,9 @@ def panel_model(page, x, y, model, calcium) -> None:
     i = page.axes(x + 70, y + 3.8, 14.5, 9)
     i.axvspan(t0, t1, color="#D3D3D3", alpha=0.5, lw=0)
     i.plot(calcium["time_s"], calcium["loading"], color="k")
-    i.set(xlim=(0, float(calcium["time_s"].max()) * 1.06), ylim=(0, 1.1), yticks=[0, 1], xticks=[0, t0, t1])
+    span = float(calcium["time_s"].max()) * 1.06
+    i.set(xlim=(0, span), ylim=(0, 1.1), yticks=[0, 1], xticks=_time_ticks([0, t1, t0], span))
+    i.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     i.minorticks_off()
     i.tick_params(pad=1.5)
     i.set_xlabel("time (s)", fontsize=5.5, labelpad=0.5)
@@ -239,9 +241,20 @@ def panel_model(page, x, y, model, calcium) -> None:
 
 # ------------------------------------------------------------------------------------------------ b: snapshots
 def _phase(t, model) -> str:
-    if t <= model["t_influx_start_s"]:
+    tol = 1e-6                                              # times are sums of many steps
+    if t <= model["t_influx_start_s"] + tol:
         return "baseline"
-    return "end of influx" if t == model["t_influx_end_s"] else "influx" if t < model["t_influx_end_s"] else "after"
+    end = model["t_influx_end_s"]
+    return "end of influx" if abs(t - end) <= tol else "influx" if t < end else "after influx"
+
+
+def _time_ticks(times, span, room=0.18) -> list:
+    """The times that can be labelled on an axis without overlap, the first ones first."""
+    ticks = []
+    for t in times:
+        if all(abs(t - o) >= room * span for o in ticks):
+            ticks.append(t)
+    return sorted(ticks)
 
 
 def panel_snapshots(page, x, y, model, snap) -> None:

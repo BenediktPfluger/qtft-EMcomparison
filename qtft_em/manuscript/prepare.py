@@ -274,18 +274,31 @@ def snapshot_cutout(snap: pd.DataFrame, box, periodic: bool, edge: float = CUTOU
     return out.reset_index(drop=True), size.tolist()
 
 
+def bound_shares(coordination: pd.DataFrame) -> pd.DataFrame:
+    """Bound particles per number of bonds, with their percentage per replica and species. Every replica has a row for
+    every number of bonds that occurs in any of them (0 particles where it has none), so that a mean over the replicas
+    counts them all; a replica without bound particles of a species has no rows for it."""
+    parts = []
+    for species, c in coordination[coordination["n_bonds"] > 0].groupby("species", sort=False):
+        n = c.pivot_table(index="replica", columns="n_bonds", values="n_particles", aggfunc="sum", fill_value=0)
+        n = n[n.sum(axis=1) > 0]
+        long = n.reset_index().melt(id_vars="replica", value_name="n_particles")
+        long.insert(1, "species", species)
+        long["percent_of_bound"] = 100 * long["n_particles"] / long["replica"].map(n.sum(axis=1))
+        parts.append(long.sort_values(["replica", "n_bonds"]))
+    if not parts:
+        return pd.DataFrame(columns=["replica", "species", "n_bonds", "n_particles", "percent_of_bound"])
+    return pd.concat(parts, ignore_index=True)
+
+
 def shared_inputs(data: dict) -> tuple[dict, dict]:
     """Inputs of the panels every figure has (model, snapshots, coordination): tables and the model values."""
     meta = data["meta"]
     snap, cube = snapshot_cutout(data["snapshots"], meta["box_size_xyz_nm"], meta["periodic"])
-    c = data["coordination"]
-    c = c[c["n_bonds"] > 0].copy()                       # bound particles
-    total = c.groupby(["replica", "species"])["n_particles"].transform("sum")
-    c["percent_of_bound"] = 100 * c["n_particles"] / total.where(total > 0)
     model = {**meta["model"], "box_nm": meta["box_size_xyz_nm"], "snapshot_cube_nm": cube,
              "snapshot_times_s": meta["snapshots"]["times_s"],
              "time_s": meta["coordination"]["time_s"], "replicas": meta["replicas"]}
-    return {"snapshots": snap, "coordination": c, "calcium": data["calcium"]}, model
+    return {"snapshots": snap, "coordination": bound_shares(data["coordination"]), "calcium": data["calcium"]}, model
 
 
 # ------------------------------------------------------------------------------------------------ writing
@@ -296,10 +309,10 @@ def _write(out: Path, tables: dict, jsons: dict) -> None:
         (out / f"{name}.json").write_text(json.dumps(d, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
 
 
-def _record(run_dir: Path, sim: SimRun, mode: str, s: ManuscriptSettings, **extra) -> dict:
+def _record(run_dir: Path, sim: SimRun, mode: str, s: ManuscriptSettings, qtft: dict, **extra) -> dict:
     return {"figure": FIGURES[mode], "run_name": sim.name, "replicas": sim.replicas, "frame": sim.meta["frame"],
             "step": sim.meta["step"], "time_s": sim.meta["time_s"], "settings": asdict(s),
-            "qtft_em_commit": git_commit(),
+            "qtft_em_commit": git_commit(), "qtft_commits": qtft,
             "run_files": [file_record(run_dir / EXPORT_DIR / f, run_dir) for f in ("qt_positions.csv",
                                                                                   "metadata.json")]
             + [file_record(run_dir / OUT_SUBDIR / SIM_DATA / f, run_dir) for f in SIM_FILES], **extra}
@@ -351,7 +364,9 @@ def prepare(run_dir, figures=None, settings: ManuscriptSettings = ManuscriptSett
             raise ValueError(f"unknown figure {f!r}: use {', '.join(FIGURES)}")
         if f not in allowed:
             raise ValueError(f"{FIGURES[f]} is not possible for this run: {why_not.get(f)}")
-    tables, model = shared_inputs(read_sim_data(run_dir, sim))
+    data = read_sim_data(run_dir, sim)
+    tables, model = shared_inputs(data)
+    qtft = data["meta"].get("qtft_commits")
     done = {}
     for mode in figures:
         folder = run_dir / OUT_SUBDIR / FIGURES[mode]
@@ -365,7 +380,7 @@ def prepare(run_dir, figures=None, settings: ManuscriptSettings = ManuscriptSett
             else:
                 own, jsons, record = _fibsem(mode, sim, settings, new, raw_dir)
             _write(new, {**tables, **own},
-                   {**jsons, "model": model, "prepared": _record(run_dir, sim, mode, settings, **record)})
+                   {**jsons, "model": model, "prepared": _record(run_dir, sim, mode, settings, qtft, **record)})
             shutil.rmtree(folder / "inputs", ignore_errors=True)
             new.rename(folder / "inputs")
         finally:

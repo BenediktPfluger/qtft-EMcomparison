@@ -20,8 +20,9 @@ from matplotlib.image import imread, imsave  # noqa: E402
 from qtft_em.manuscript import (FIGURES, ManuscriptSettings, em_inputs, import_em_inputs,  # noqa: E402
                                 manuscript_figures, prepare)
 from qtft_em.manuscript.agglomerates import dbscan_labels, hull_volumes, sphere_volume  # noqa: E402
-from qtft_em.manuscript.figure import CODE  # noqa: E402
-from qtft_em.manuscript.prepare import size_shares, snapshot_cutout  # noqa: E402
+from qtft_em.manuscript.figure import CODE, draw  # noqa: E402
+from qtft_em.manuscript import folder_files  # noqa: E402
+from qtft_em.manuscript.prepare import bound_shares, size_shares, snapshot_cutout  # noqa: E402
 from test_simulation import write_export  # noqa: E402
 
 R = 27.5
@@ -225,6 +226,17 @@ def test_shared_inputs(prepared):
         assert len(pd.read_csv(d / "snapshots.csv")) == 80                # box smaller than the cut-out: all of it
 
 
+def test_bound_shares():
+    """A replica without particles of some number of bonds counts as 0 % there."""
+    rows = [("a", "Qt", 0, 9), ("a", "Qt", 5, 90), ("a", "Qt", 6, 10), ("b", "Qt", 5, 100), ("c", "Qt", 5, 7),
+            ("a", "Ft", 1, 4), ("b", "Ft", 0, 3)]
+    t = bound_shares(pd.DataFrame(rows, columns=["replica", "species", "n_bonds", "n_particles"]))
+    qt = t[t["species"] == "Qt"].pivot(index="replica", columns="n_bonds", values="percent_of_bound")
+    assert qt[6].tolist() == [10, 0, 0] and qt[5].tolist() == [90, 100, 100]
+    assert t[t["species"] == "Ft"]["replica"].tolist() == ["a"]          # no bound Ft in b: no percentage
+    assert bound_shares(pd.DataFrame(rows[:1], columns=["replica", "species", "n_bonds", "n_particles"])).empty
+
+
 def test_snapshot_cutout():
     """The cube is the one closest to the average number of Qt, across the periodic faces."""
     rng = np.random.default_rng(2)
@@ -352,6 +364,38 @@ def test_replica_stats(monkeypatch):
     assert stats(t[:2], "v")[1] is None                                  # two replicas: no error bar
 
 
+def test_times(monkeypatch):
+    monkeypatch.syspath_prepend(str(CODE))
+    monkeypatch.syspath_prepend(str(CODE.parents[1] / "figures"))
+    p = importlib.import_module("panels")
+    model = {"t_influx_start_s": 0.2, "t_influx_end_s": 30.2}
+    assert [p._phase(t, model) for t in (0.2, 5.2, 30.200000000000003, 31)] == [
+        "baseline", "influx", "end of influx", "after influx"]
+    assert p._time_ticks([0, 30.2, 0.2], 32) == [0, 30.2] and p._time_ticks([0, 40, 10], 43) == [0, 10, 40]
+
+
+def test_failed_drawing_keeps_the_figure(tmp_path):
+    folder = tmp_path / "figure"
+    for sub in ("inputs", "outputs"):
+        (folder / sub).mkdir(parents=True)
+    (folder / "outputs" / "old.pdf").write_text("x")
+    with pytest.raises(RuntimeError, match="failed"):                    # no inputs
+        draw(folder, "hek_fibsem")
+    assert [p.name for p in (folder / "outputs").iterdir()] == ["old.pdf"]
+    assert not (folder / "outputs.old").exists()
+
+
+def test_density_note(tmp_path):
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / "inputs/boxes.json").write_text(json.dumps({n: {
+        "volume_voxels_zyx": [100, 100, 1000], "voxel_nm": 4} for n in ("glutamate", "simulation")}))
+    ends = {"glutamate": (500, 2500), "simulation": (0, 100)}
+    pd.concat([pd.DataFrame({"dataset": n, "x_nm": x, "y_nm": (0, 400), "z_nm": (0, 400)}) for n, x in
+               ends.items()]).to_csv(tmp_path / "inputs/particles.csv", index=False)
+    note = folder_files._density_note(folder_files._Inputs(tmp_path))
+    assert "x = 0.5 and 2.5 µm of 4.0 µm" in note and note.count("lie between") == 1
+
+
 # ------------------------------------------------------------------------------------------------ real data
 @pytest.mark.slow
 @pytest.mark.parametrize("name", list(em_inputs.SOURCES))
@@ -386,6 +430,7 @@ def test_figure_sem(tmp_path):
     d = manuscript_figures(run, ["neuron_sem"])["neuron_sem"] / "inputs"
     check_svg(d.parent / "outputs" / f"{FIGURES['neuron_sem']}_final_figure.svg")
     check_folder(d.parent)
+    assert "only fields with at least 1 agglomerate are used" in (d.parent / "README.md").read_text()
     qt, sec = pd.read_csv(d / "section_qt.csv"), json.loads((d / "section.json").read_text())
     img = pd.read_csv(d / "section_image.csv")
     # the section lies at the middle of the box, the field of view in its centre

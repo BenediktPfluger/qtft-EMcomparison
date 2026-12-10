@@ -2,7 +2,7 @@
 
 Needs numpy, scipy, pandas, matplotlib and Arial; nothing else. a model, b snapshots of the simulation, c imaged boxes
 and simulation box, d densities, e nearest-neighbour distances, f pair correlation, g size against radius of gyration,
-h agglomerates of equal size, i Qt per agglomerate size, j agglomerate volumes, k bonds per particle.
+h agglomerates of similar size, i Qt per agglomerate size, j agglomerate volumes, k bonds per particle.
 """
 
 import sys
@@ -57,7 +57,7 @@ def main():
     page.letter(139, ROW_D - 5, "g")
     p.panel_gyration(page.axes(COLUMNS[3], ROW_D, WIDTH, HEIGHT), pair, agg, numbers)
 
-    page.letter(0, ROW_H - 6, "h", "Agglomerates of equal size")
+    page.letter(0, ROW_H - 6, "h", "Agglomerates of similar size")
     p.panel_equal_size(page, 2, ROW_H - 2, 55, 33, pair, p.table("equal_size"), SPHERES)
     page.letter(60, ROW_H - 6, "i")
     groups = p.table("group_sizes")

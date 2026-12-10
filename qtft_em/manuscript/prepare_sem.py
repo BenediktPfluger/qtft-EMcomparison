@@ -3,6 +3,7 @@ unchanged), the example field of view and the section that becomes the virtual S
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -150,6 +151,9 @@ def sem_inputs(sim: SimRun, out: Path) -> tuple[dict, dict, dict]:
     exp, run = ns.load_reference_dataset(), ns.process_run(sim)
     tables, numbers = sem_tables(exp, run)
     scene, section = section_scene(sim, run)
+    selection = json.loads((ns.selection_dir(exp["settings"].selection) / "selection.json").read_text())
+    section["min_agglomerates_per_field"] = int(selection.get("min_clusters_per_fov") or 0)
+    section["edge_agglomerates_excluded"] = bool(exp["settings"].sem.exclude_edge_clusters)
     outlines, field = example_field(exp, out)
     record = {"sem_reference": ns.reference_dir().name, "virtual_sections": run["info"]}
     return {**tables, **scene, "sem_outlines": outlines}, {"numbers": numbers, "section": section,
