@@ -30,6 +30,15 @@ qtft-EMcomparison/
 │   ├── figures/sem_example.py SEM example page: raw SEM image, curated outlines, virtual fields of view
 │   ├── figures/fibsem_methods.py FIB-SEM methods report (F01–F05): segmentation, linking, edges, virtual volumes, fits
 │   ├── figures/sem_methods.py SEM methods report (S01–S07 of 03a): worked sections, gallery, per-axis spread, 2D vs 3D
+│   ├── manuscript/            manuscript figures of a run (one per EM dataset)
+│   │   ├── em_inputs.py       FIB-SEM inputs copied from a clone of the manuscript repository, checked by checksum
+│   │   ├── agglomerates.py    the manuscript's agglomerates (DBSCAN) and their convex-hull volumes
+│   │   ├── prepare.py         prepare(run): everything the figures plot, as small files
+│   │   ├── prepare_sem.py     the same for the SEM figure
+│   │   ├── figure.py          manuscript_figures(run): prepare, copy the drawing code next to the inputs, draw
+│   │   ├── folder_files.py    README, draft legend, manifest and the other files of a manuscript figure folder
+│   │   └── figure_code/       the drawing code, copied into every figure: render_fibsem.py, render_sem.py
+│   │                          (layout, → render.py), panels.py (style, panels), render_volume.py (ray-cast boxes)
 │   └── modes/
 │       ├── fibsem.py          FIB-SEM analysis (both FIB-SEM modes), a simulation run processed like it, save / load, figures
 │       ├── fibsem_mode.py     what both FIB-SEM modes share: settings, build_reference, reference_figures, volumes
@@ -121,6 +130,36 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 | `methods_neuron_sem.pdf`, `methods_pages/` | the methods report: how every run is cut into sections (S01–S07 of 03a) |
 | `runs/<run name>/` | `fov_metrics.csv` (every virtual FOV, with the `qt_in_*` columns), `detections.csv`, `qt_in_fovs.csv` (every Qt with its true 3D cluster), `cluster_metrics.csv`, `comparison_table.csv` |
 | `figures/<name>/`, `report_neuron_sem.pdf`, `report_pages/` | the SEM figure set with the reference and all runs, after the cover a 3D view of every run's box and the example page; run legend in `figures/legend/` |
+
+## Manuscript figures (`manuscript.manuscript_figures(run_dir)` → `<run>/manuscript_figures/`)
+
+Needs `em_export/` (`qtft.em_export_run`) and `manuscript_figures/simulation_data/` (`qtft.manuscript_export`) of the
+run, and once `manuscript.import_em_inputs(clone)`: the FIB-SEM inputs of the manuscript's figures → `data/manuscript/raw/`
+(not in git). Figures: `Figure_simulation_HEK/`, `Figure_simulation_neuron_FIB-SEM/` and, for a periodic box larger
+than the SEM field of view, `Figure_simulation_neuron_SEM/`; each has `inputs/` (table below), `02_code/`
+(`python 02_code/render.py` draws the figure again; needs numpy, scipy, pandas, matplotlib and Arial, neither this
+package nor the run) and `outputs/` (`<figure>_final_figure.pdf`, `.svg` and `.png`, 180 × 170 mm;
+`<figure>_numbers_for_legend.txt`). The other files are those of a figure folder of the manuscript repository
+(`folder_files.py`): `README.md` with the draft legend, `LEGEND.md`, `STATUS.md`, `AGENTS.md`, `BUILD_MODES.json`,
+`TESTED_ENVIRONMENT.json`, `manifest.json` (checksums). A folder is written again every time: copy it to the manuscript
+repository and edit it there.
+
+Unlike the comparison reports, the two FIB-SEM figures use the manuscript's agglomerates (DBSCAN, 75 nm, at least 5 Qt,
+no giant split) and its segmentation in every panel; the SEM figure uses the rule of the SEM comparison.
+
+| File in `inputs/` | Content |
+|---|---|
+| `prepared.json` | run, frame, settings, sources and checksums, commit |
+| `model.json`, `calcium.csv` | values of the model panel (from the run), calcium and loading over time |
+| `snapshots.csv` | all particles of a 1.5 µm cube at the snapshot times, the cube closest to the average Qt number |
+| `coordination.csv` | bound particles per number of bonds, with percent per replica and species |
+| `densities.csv`, `nearest_neighbour.csv`, `pair_correlation.csv`, `group_sizes.csv`, `agglomerates.csv` | the statistics panels, per dataset (and replica); `agglomerates.csv`: size, R_g, hull volume (FIB-SEM) or hull area (SEM) |
+| `numbers.json` | medians, peaks, fits and counts per dataset |
+| `particles.csv`, `volume_<dataset>.npz`, `face_<dataset>_*.png`, `boxes.json` | FIB-SEM: particles, 8 nm label volumes (simulation: spheres on the same grid), EM faces of the boxes, z upward; `volume_simulation.npz` is the first replica |
+| `equal_size.csv` | FIB-SEM: agglomerates of about the same size, experiment and simulation |
+| `profiles.csv` | SEM: histogram of the Qt profile diameters |
+| `sem_field.png`, `sem_outlines.csv`, `sem_field.json` | SEM: the example field of view and its Qt outlines |
+| `section_qt.csv`, `section_image.csv`, `section.json` | SEM: the simulation box with the section that is cut, and its virtual image |
 
 ## Comparison across modes (`compare(run_dir)` → `<run>/em_comparison/`; `compare_runs(run_dirs, out_dir)`)
 

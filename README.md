@@ -32,6 +32,7 @@ and never imports qtft.
 | `data/<mode>/raw/` | experimental input data (not in git) |
 | `data/neuron_sem/colab_selection/<selection>/` | the SEM field-of-view selection made on Colab (`03a`; not in git) |
 | `data/<mode>/reference/<version>/` | the reference of one data version: tables, figures, report (not in git) |
+| `data/manuscript/raw/` | FIB-SEM inputs of the manuscript figures (`qtft_em.manuscript.import_em_inputs`; not in git) |
 | `docs/` | datasets, processing and metrics, figures, repository structure |
 | `tests/` | tests (`pytest -q`; `-m "not slow"` without the experimental data) |
 
@@ -43,6 +44,9 @@ compare(run_dir)                              # one run: <run>/em_comparison/ (a
 compare_runs([run_a, run_b], out_dir)         # several runs in the same plots
 compare(run_dir, seed=1)                      # the virtual sample cut elsewhere (variant="box": whole box in FIB-SEM)
 ```
+
+`qtft_em.manuscript.manuscript_figures(run_dir)` draws the manuscript figures of a run
+(`<run>/manuscript_figures/`, `docs/repo_structure.md`).
 
 The run needs its EM export (`qtft.em_export_run(run_dir)` in qtft-lammps); the references are built once with the
 notebooks `01`, `02`, `03b`. Comparing runs needs only the references (`data/<mode>/reference/`) and the SEM selection

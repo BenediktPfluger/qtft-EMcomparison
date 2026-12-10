@@ -17,11 +17,12 @@ dependencies = [
     "scikit-image",
     "tifffile",
     "pypdf",
+    "scikit-learn",
 ]
 
 [project.optional-dependencies]
 viewer = ["napari"]   # Qt binding: PySide6 (already in the lammps env through ovito)
-test = ["pytest", "scikit-learn"]
+test = ["pytest"]
 
 [tool.setuptools.packages.find]
 include = ["qtft_em*"]

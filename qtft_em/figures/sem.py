@@ -36,21 +36,31 @@ def _per_unit(d, name):
     return out
 
 
-def _unit_curve(ax, X, num, den, colour, label=None, ls="-", band=True, seed=0):
-    """Pooled ratio Σ num / Σ den over units with a 95 % band from resampling the units; returns the pooled curve
-    (None without units)."""
+def unit_curve(num, den, band=True, seed=0):
+    """Pooled ratio Σ num / Σ den over units and its 95 % band from resampling the units: (pooled, lo, hi); lo and hi
+    are None without a band (band=False or fewer than 5 units), the whole result None without units."""
     keys = [k for k in num if np.all(np.asarray(den[k]) > 0)]
     if not keys:
         return None
     N = np.array([num[k] for k in keys], float)
     D = np.array([np.broadcast_to(den[k], N.shape[1:]) for k in keys], float)
     pooled = N.sum(0) / D.sum(0)
+    if not band or len(keys) < 5:
+        return pooled, None, None
+    idx = np.random.default_rng(seed).integers(0, len(keys), (N_BAND, len(keys)))
+    bs = N[idx].sum(1) / D[idx].sum(1)
+    return pooled, np.percentile(bs, 2.5, axis=0), np.percentile(bs, 97.5, axis=0)
+
+
+def _unit_curve(ax, X, num, den, colour, label=None, ls="-", band=True, seed=0):
+    """unit_curve drawn into ax; returns the pooled curve (None without units)."""
+    res = unit_curve(num, den, band, seed)
+    if res is None:
+        return None
+    pooled, lo, hi = res
     ax.plot(X, pooled, color=colour, lw=0.8 if ls == "-" else GUIDE_LW, ls=ls, label=label)
-    if band and len(keys) >= 5:
-        idx = np.random.default_rng(seed).integers(0, len(keys), (N_BAND, len(keys)))
-        bs = N[idx].sum(1) / D[idx].sum(1)
-        ax.fill_between(X, np.percentile(bs, 2.5, axis=0), np.percentile(bs, 97.5, axis=0), color=colour,
-                        alpha=BAND_ALPHA, lw=0)
+    if lo is not None:
+        ax.fill_between(X, lo, hi, color=colour, alpha=BAND_ALPHA, lw=0)
     return pooled
 
 
