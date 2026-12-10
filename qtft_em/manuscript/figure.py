@@ -50,11 +50,11 @@ def draw(folder: Path, mode: str) -> list[Path]:
 
 
 def manuscript_figures(run_dir, figures=None, settings: ManuscriptSettings = ManuscriptSettings(),
-                       raw_dir=None) -> dict:
+                       data_dir=None) -> dict:
     """Prepare and draw the manuscript figures of a run (figures: keys of FIGURES, None = all the run allows).
     Returns {key: figure folder}."""
     out = {}
-    for mode, inputs in prepare(run_dir, figures, settings, raw_dir).items():
+    for mode, inputs in prepare(run_dir, figures, settings, data_dir).items():
         out[mode] = inputs.parent
         draw(inputs.parent, mode)
     return out

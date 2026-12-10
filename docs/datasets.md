@@ -8,7 +8,7 @@ The experimental files are not in git. They live in `data/<mode>/raw/` of a loca
 
 | File | Use |
 |---|---|
-| `FIB-SEM_HEK_AggSen.tif` | raw EM image (viewer and video only) |
+| `FIB-SEM_HEK_AggSen.tif` | raw EM image (viewer, video, manuscript figures) |
 | `Binary_Masks_FIB-SEM_HEK_AggSen_v2.tif` | binary mask of the Qt cages (current version; v1 is outdated and not used) |
 
 ## `neuron_fibsem`: 3D FIB-SEM of a glutamate-stimulated neuron
@@ -22,7 +22,7 @@ all volumes.
 | `glutamate_EMcapsulin_instance_segmentation_model_r9_fullsize_20261123.tif` | instance mask of the Qt cages (model round 9, ids 1–1336, cytoplasm only, not curated) |
 | `glutamate_EMcapsulin_object_probability_r9_20261124.csv` | P(correct) per object; `id_in_standard_file` = id in the r9 mask |
 | `glutamate_organelle_masks_nucleus_mitochondria_fullsize_20261123.tif` | nucleus and mitochondria (not used yet) |
-| `glutamate_data_corrected_wholepixel_normalised_20261122.tif` | registration-corrected image, the frame of all masks (viewer and video) |
+| `glutamate_data_corrected_wholepixel_normalised_20261122.tif` | registration-corrected image, the frame of all masks (viewer, video, manuscript figures) |
 | `FIB-SEM_neurons_glutamate_raw_imaging_data.tif` | raw image (viewing only) |
 
 References (`notebooks/02_neuron_fibsem.ipynb`): the curated mask, `curated1129_link75nm-min5_split2800` (default;
@@ -41,6 +41,16 @@ mask centroids equal the positions of the probability table (to 0.05 voxel). Che
 without another cage within 75 nm, all reproduced.
 
 A new mask is a new `mask_file` and `mask_version`, i.e. a new reference version; old versions stay.
+
+## `neuron_baseline`: 3D FIB-SEM of an unstimulated neuron
+
+Only in the manuscript figures. 668 × 498 × 2350 voxels (z, y, x), 4 nm isotropic.
+
+| File | Use |
+|---|---|
+| `baseline_v5d_instances_r9_20261203.tif` | instance mask of the Qt cages (model round 9, **not curated**) |
+| `baseline_data_corrected_v5d_registered_zflat_deskewed_cropped_destriped_zspacing_20261203.tif` | corrected image, the frame of the mask |
+| `baseline_EMcapsulin_object_probability_r9_recentred_v5d_20261203.csv` | shape score per object (not used yet) |
 
 ## `neuron_sem`: 2D SEM of glutamate-stimulated neurons
 

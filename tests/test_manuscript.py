@@ -11,17 +11,19 @@ import matplotlib
 import numpy as np
 import pandas as pd
 import pytest
+import tifffile
 from scipy.spatial import ConvexHull
 
 matplotlib.use("Agg")
 
 from matplotlib.image import imread, imsave  # noqa: E402
 
-from qtft_em.manuscript import (FIGURES, ManuscriptSettings, em_inputs, import_em_inputs,  # noqa: E402
-                                manuscript_figures, prepare)
+from qtft_em.manuscript import FIGURES, ManuscriptSettings, em_inputs, manuscript_figures, prepare  # noqa: E402
 from qtft_em.manuscript.agglomerates import dbscan_labels, hull_volumes, sphere_volume  # noqa: E402
 from qtft_em.manuscript.figure import CODE, draw  # noqa: E402
 from qtft_em.manuscript import folder_files  # noqa: E402
+from qtft_em.manuscript.particles import (particles_from_labels, particles_from_mask,  # noqa: E402
+                                          reduce_labels)
 from qtft_em.manuscript.prepare import bound_shares, size_shares, snapshot_cutout  # noqa: E402
 from test_simulation import write_export  # noqa: E402
 
@@ -82,57 +84,105 @@ def test_size_shares():
 VOXELS = (101, 150, 200)         # 404 x 600 x 800 nm
 
 
-def fake_clone(root):
-    """A manuscript clone with the files import_em_inputs copies."""
+R_EM = 22.0                      # fake cages: smaller than their distance, so that the binary mask separates them
+
+
+def fake_data(root):
+    """The raw data folders of the three FIB-SEM datasets: a mask and an image each."""
     rng = np.random.default_rng(0)
-    for name, figure in em_inputs.SOURCES.items():
-        d = root / "figures" / figure
-        for sub in ("inputs/prepared_panels", "02_code", "outputs"):
-            (d / sub).mkdir(parents=True)
-        P = np.vstack([blob((150, 150, 150)), blob((250, 420, 500), 3), [[60, 500, 100]]])
-        count, number = sphere_volume(P, R, np.array(VOXELS) * 4, 4.0, 2)
-        np.savez_compressed(d / "inputs/particle_volume.npz", count=count, number=number)
-        pd.DataFrame(np.c_[P / 4, np.full(len(P), 1361)], columns=["z_vox", "y_vox", "x_vox", "voxels"]).to_csv(
-            d / "inputs/particles.csv", index=False)
-        (d / "02_code/config.json").write_text(json.dumps({"voxel_nm": 4, "volume_voxels_zyx": VOXELS,
-                                                          "volume_downsample": 2}))
-        for f in ("face_z_first", "face_z_last", "face_y_last", "face_x_first"):
-            imsave(d / f"inputs/prepared_panels/{f}.png", rng.integers(0, 255, (25, 50), dtype=np.uint8), cmap="gray",
-                   vmin=0, vmax=255)
-        (d / em_inputs.AGGLOMERATES[name]).write_text("agglomerate,particles,hull_volume_um3\n")
-        files = {p.relative_to(d).as_posix(): {"sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
-                 for p in d.rglob("*") if p.is_file()}
-        (d / "manifest.json").write_text(json.dumps({"files_in_git": files}))
+    P = np.vstack([blob((150, 150, 150)), blob((250, 420, 500), 3), [[60, 500, 100]]])
+    vox = np.indices(VOXELS).reshape(3, -1).T
+    mask = np.zeros(VOXELS, np.uint16)
+    for k, q in enumerate(P, start=1):
+        mask.reshape(-1)[((vox * 4 - q) ** 2).sum(1) <= R_EM ** 2] = k + 10
+    for name, src in em_inputs.SOURCES.items():
+        m = mask.copy()
+        m[90, 20, 20:24] = 5                                            # a speck
+        if name == "baseline":
+            m[40:50, -10:, 180:190] = 6                                 # a particle cut by a face
+        d = root / src.folder / "raw"
+        d.mkdir(parents=True)
+        tifffile.imwrite(d / src.mask_file, (m > 0).astype(np.uint8) * 255 if src.binary else m)
+        tifffile.imwrite(d / src.image_file, rng.integers(0, 255, VOXELS, dtype=np.uint8))
     return root
 
 
 @pytest.fixture(scope="module")
-def raw(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("em")
-    return import_em_inputs(fake_clone(tmp / "clone"), tmp / "raw")
+def data(tmp_path_factory):
+    return fake_data(tmp_path_factory.mktemp("em"))
 
 
-def test_import_checks_the_files(tmp_path):
-    clone = fake_clone(tmp_path / "clone")
-    (clone / "figures" / em_inputs.SOURCES["hek"] / "inputs/particles.csv").write_text("changed\n")
-    with pytest.raises(ValueError, match="differs"):
-        import_em_inputs(clone, tmp_path / "raw")
-    assert not (tmp_path / "raw").exists()
+def test_particles_from_labels():
+    lab = np.zeros((20, 20, 20), np.uint16)
+    lab[5:8, 5:8, 5:8], lab[0:3, 10:13, 10:13], lab[12:15, 12:15, 12:16], lab[17, 3, 3] = 7, 3, 9, 4
+    t, ids = particles_from_labels(lab, 27, True)
+    assert t["voxels"].tolist() == [27, 36] and t.loc[0, ["z_vox", "y_vox", "x_vox"]].tolist() == [6, 6, 6]
+    assert np.array_equal(ids, np.select([lab == 7, lab == 9], [1, 2]))
+    assert len(particles_from_labels(lab, 27, False)[0]) == 3 and len(particles_from_labels(lab, 1, False)[0]) == 4
+    assert len(particles_from_labels(lab * 0, 1, True)[0]) == 0
 
 
-def test_load_cell(raw):
-    up, down = em_inputs.load_cell("glutamate", raw), em_inputs.load_cell("hek", raw)
-    assert np.allclose(up.size_zyx, [404, 600, 800]) and np.allclose(up.radius_nm, R, atol=0.1)
-    assert np.allclose(down.points[:, 0], 404 - up.points[:, 0])       # turned over: z upward
-    assert np.allclose(down.points[:, 1:], up.points[:, 1:]) and np.array_equal(down.number, up.number[::-1])
-    png = imread(raw / "hek" / "face_y_last.png")[..., 0]
-    assert np.array_equal(down.faces["back"], np.round(png * 255).astype(np.uint8)[::-1])
+def test_particles_from_mask():
+    """Touching spheres are split, a single one and a speck are not."""
+    vox = np.indices((40, 60, 40)).reshape(3, -1).T
+    mask = np.zeros((40, 60, 40), bool)
+    for c in ((20, 15, 20), (20, 29, 20), (20, 50, 20)):
+        mask.reshape(-1)[((vox - c) ** 2).sum(1) <= 7.3 ** 2] = True
+    mask[2, 2, 2] = True
+    t, ids = particles_from_mask(mask, 200, 1900, 7, 1.0)
+    assert len(t) == 3 and np.allclose(sorted(t["y_vox"]), [15, 29, 50], atol=0.5)
+    assert np.array_equal(np.bincount(ids.ravel())[1:], t["voxels"])
+    assert len(particles_from_mask(mask, 200, 10 ** 6, 7, 1.0)[0]) == 2
+
+
+def test_reduce_labels():
+    ids = np.zeros((5, 4, 6), np.uint16)
+    ids[0, 0, 0], ids[1, 1, 1], ids[4, 3, 5] = 2, 7, 3
+    count, number = reduce_labels(ids, 2)
+    assert count.shape == (3, 2, 3) and count[0, 0, 0] == 2 and number[0, 0, 0] == 7
+    assert count[2, 1, 2] == 1 and number[2, 1, 2] == 3 and count.sum() == 3
+
+
+def test_load_cell(data):
+    up, down, base = (em_inputs.load_cell(n, data) for n in ("glutamate", "hek", "baseline"))
+    assert len(up.points) == len(down.points) == len(base.points) == 36  # no speck, no particle cut by a face
+    assert np.allclose(up.size_zyx, [404, 600, 800]) and np.allclose(up.radius_nm, R_EM, atol=0.5)
+    turned = down.points.copy()                                         # turned over: z upward
+    turned[:, 0] = 404 - turned[:, 0]
+    by_place = lambda a: a[np.lexsort(a.T)]                             # noqa: E731  (the two number differently)
+    assert np.allclose(by_place(turned), by_place(up.points))
+    assert np.array_equal(down.number > 0, (up.number > 0)[::-1])
+    image = tifffile.imread(data / "hek_fibsem" / "raw" / em_inputs.SOURCES["hek"].image_file)
+    assert np.array_equal(down.faces["floor"], image[-1][::4, ::4])
+    assert np.array_equal(down.faces["back"], image[:, -1][::4, ::4][::-1])
+    assert np.array_equal(down.faces["left"], image[:, :, 0][::4, ::4][::-1])
+    image = tifffile.imread(data / "neuron_fibsem" / "raw" / em_inputs.SOURCES["glutamate"].image_file)
+    assert np.array_equal(up.faces["floor"], image[0][::4, ::4])
     for c in (up, down):                                                # every particle lies in its own blocks
         for k, p in enumerate(c.points, start=1):
             mid = (np.argwhere(c.number == k).mean(0) + 0.5) * c.block_nm
             assert np.abs(mid - p).max() < 9                            # the turned volume is off by half a block
-    with pytest.raises(FileNotFoundError, match="import_em_inputs"):
-        em_inputs.load_cell("hek", raw / "missing")
+    with pytest.raises(FileNotFoundError, match="raw data of hek missing"):
+        em_inputs.load_cell("hek", data / "missing")
+
+
+def test_cell_made_again_after_a_change(tmp_path, monkeypatch):
+    fake_data(tmp_path)
+    em_inputs.load_cell("baseline", tmp_path)
+    made = []
+    build = em_inputs.build_cell
+    monkeypatch.setattr(em_inputs, "build_cell", lambda *a: made.append(a) or build(*a))
+    em_inputs.load_cell("baseline", tmp_path)
+    assert not made
+    src = em_inputs.SOURCES["baseline"]
+    mask = tmp_path / src.folder / "raw" / src.mask_file
+    m = tifffile.imread(mask)
+    m[m == 11] = 0
+    tifffile.imwrite(mask, m)
+    assert len(em_inputs.load_cell("baseline", tmp_path).points) == 35 and len(made) == 1
+    monkeypatch.setattr(em_inputs, "VERSION", 99)
+    em_inputs.load_cell("baseline", tmp_path)
+    assert len(made) == 2
 
 
 # ------------------------------------------------------------------------------------------------ prepare
@@ -167,12 +217,12 @@ SMALL = ManuscriptSettings(equal_sizes_neuron=(8, 27), equal_sizes_hek=(8, 27))
 
 
 @pytest.fixture(scope="module")
-def prepared(raw, tmp_path_factory):
+def prepared(data, tmp_path_factory):
     run = fake_run(tmp_path_factory.mktemp("sim"))
-    return run, prepare(run, settings=SMALL, raw_dir=raw)
+    return run, prepare(run, settings=SMALL, data_dir=data)
 
 
-def test_prepare_fibsem(prepared, raw):
+def test_prepare_fibsem(prepared, data):
     run, done = prepared
     assert set(done) == {"hek_fibsem", "neuron_fibsem"}                 # 1 µm box: no SEM figure
     for mode, names in (("hek_fibsem", {"hek", "simulation"}),
@@ -202,7 +252,7 @@ def test_prepare_fibsem(prepared, raw):
         assert boxes["simulation"]["volume_voxels_zyx"] == list(VOXELS) and boxes["simulation"]["faces"] == []
         assert (d / f"face_{em}_floor.png").exists() and not (d / "face_simulation_floor.png").exists()
         rec = json.loads((d / "prepared.json").read_text())
-        assert rec["run_name"] == run.name and rec["compared_dataset"] == em and rec["em"]["files"]
+        assert rec["run_name"] == run.name and rec["compared_dataset"] == em and set(rec["em"]) == names - {"simulation"}
         assert rec["edge_removed"] == (mode == "neuron_fibsem")
         pair = pd.read_csv(d / "equal_size.csv").groupby(["target_qt", "dataset"])["n_qt"].agg(["first", "size"])
         assert (pair["first"] == pair["size"]).all() and pair.loc[(27, em), "first"] == 27
@@ -250,39 +300,39 @@ def test_snapshot_cutout():
         assert (cut[["x_nm", "y_nm", "z_nm"]].to_numpy() < 1500).all()
 
 
-def test_prepare_errors(tmp_path, raw):
+def test_prepare_errors(tmp_path, data):
     run = fake_run(tmp_path)
     with pytest.raises(ValueError, match="unknown figure"):
-        prepare(run, ["hek"], raw_dir=raw)
+        prepare(run, ["hek"], data_dir=data)
     with pytest.raises(ValueError, match="not possible"):
-        prepare(run, ["neuron_sem"], raw_dir=raw)
+        prepare(run, ["neuron_sem"], data_dir=data)
     meta = run / "manuscript_figures" / "simulation_data" / "metadata.json"
     good = meta.read_text()
     meta.write_text(good.replace('"step": 100', '"step": 90'))
     with pytest.raises(ValueError, match="same run and frame"):
-        prepare(run, raw_dir=raw)
+        prepare(run, data_dir=data)
     meta.unlink()
     with pytest.raises(FileNotFoundError, match="manuscript_export"):
-        prepare(run, raw_dir=raw)
+        prepare(run, data_dir=data)
     meta.write_text(good)
     keep = run / "manuscript_figures" / FIGURES["hek_fibsem"] / "inputs"
     keep.mkdir(parents=True)
     (keep / "old.csv").write_text("x")
     with pytest.raises(FileNotFoundError):                              # a failing preparation keeps the old inputs
-        prepare(run, ["hek_fibsem"], raw_dir=tmp_path / "none")
+        prepare(run, ["hek_fibsem"], data_dir=tmp_path / "none")
     assert (keep / "old.csv").exists() and not keep.with_name("inputs.new").exists()
-    prepare(run, ["hek_fibsem"], settings=SMALL, raw_dir=raw)
+    prepare(run, ["hek_fibsem"], settings=SMALL, data_dir=data)
     assert not (keep / "old.csv").exists()
 
 
-def test_run_without_agglomerates(tmp_path, raw):
+def test_run_without_agglomerates(tmp_path, data):
     """Nothing agglomerated: the figure inputs are written, without fits."""
     run = fake_run(tmp_path, n_replicas=1)
     csv = run / "em_export" / "qt_positions.csv"
     t = pd.read_csv(csv, keep_default_na=False)
     t = t.iloc[[0, 30, 40, 45]]
     t.to_csv(csv, index=False)
-    d = prepare(run, ["hek_fibsem"], settings=SMALL, raw_dir=raw)["hek_fibsem"]
+    d = prepare(run, ["hek_fibsem"], settings=SMALL, data_dir=data)["hek_fibsem"]
     n = json.loads((d / "numbers.json").read_text())["simulation"]
     assert n["n_agglomerates"] == 0 and n["D_f"] is None and n["hull_median_um3"] is None
 
@@ -304,10 +354,10 @@ FIBSEM = pytest.mark.parametrize("mode", ["hek_fibsem", "neuron_fibsem"])
 
 
 @FIBSEM
-def test_figure_fibsem(tmp_path, raw, mode):
+def test_figure_fibsem(tmp_path, data, mode):
     """Drawn from its own folder, also after the folder was moved; three replicas (with error bars)."""
     run = fake_run(tmp_path, n_replicas=3)
-    folder = manuscript_figures(run, [mode], SMALL, raw)[mode]
+    folder = manuscript_figures(run, [mode], SMALL, data)[mode]
     name = FIGURES[mode]
     assert sorted(p.name for p in (folder / "outputs").iterdir()) == [*(
         f"{name}_{e}" for e in ("final_figure.pdf", "final_figure.png", "final_figure.svg", "numbers_for_legend.txt")), "README.md"]
@@ -345,12 +395,12 @@ def check_folder(folder):
 
 
 @FIBSEM
-def test_figure_without_agglomerates(tmp_path, raw, mode):
+def test_figure_without_agglomerates(tmp_path, data, mode):
     """Nothing agglomerated, one replica, freely tilting bonds: still a figure."""
     run = fake_run(tmp_path, n_replicas=1, wobble=None)
     csv = run / "em_export" / "qt_positions.csv"
     pd.read_csv(csv, keep_default_na=False).iloc[[0, 30, 40, 45]].to_csv(csv, index=False)
-    folder = manuscript_figures(run, [mode], SMALL, raw)[mode]
+    folder = manuscript_figures(run, [mode], SMALL, data)[mode]
     check_svg(folder / "outputs" / f"{FIGURES[mode]}_final_figure.svg")
 
 
@@ -399,15 +449,17 @@ def test_density_note(tmp_path):
 # ------------------------------------------------------------------------------------------------ real data
 @pytest.mark.slow
 @pytest.mark.parametrize("name", list(em_inputs.SOURCES))
-def test_manuscript_agglomerates_reproduced(name):
-    """The agglomerates and their volumes equal the manuscript's own table."""
-    if not (em_inputs.RAW_DIR / name).exists():
-        pytest.skip("no manuscript inputs (import_em_inputs)")
+def test_real_cells(name):
+    """The raw data gives cages of a plausible size that lie in their own blocks, and agglomerates."""
+    src = em_inputs.SOURCES[name]
+    if not (em_inputs.DATA_DIR / src.folder / "raw" / src.mask_file).exists():
+        pytest.skip("no raw data")
     from qtft_em.manuscript.prepare import em_sample
     x = em_sample(em_inputs.load_cell(name), ManuscriptSettings())
-    t = pd.read_csv(em_inputs.RAW_DIR / name / em_inputs.AGGLOMERATES[name].split("/")[-1])
-    assert sorted(np.bincount(x.labels)[1:]) == sorted(t["particles"])
-    assert np.allclose(sorted(x.hull_um3.values()), sorted(t["hull_volume_um3"]), rtol=1e-3)
+    assert 22 < np.median(x.radius_nm) < 32 and x.number.max() == len(x.points)
+    assert x.labels.max() > 0 and min(x.hull_um3.values()) > 0
+    block = np.clip((x.points / 8).astype(int), 0, np.array(x.number.shape) - 1)
+    assert (x.count[tuple(block.T)] > 0).mean() > 0.9
 
 
 @pytest.mark.slow

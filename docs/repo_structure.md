@@ -31,7 +31,8 @@ qtft-EMcomparison/
 │   ├── figures/fibsem_methods.py FIB-SEM methods report (F01–F05): segmentation, linking, edges, virtual volumes, fits
 │   ├── figures/sem_methods.py SEM methods report (S01–S07 of 03a): worked sections, gallery, per-axis spread, 2D vs 3D
 │   ├── manuscript/            manuscript figures of a run (one per EM dataset)
-│   │   ├── em_inputs.py       FIB-SEM inputs copied from a clone of the manuscript repository, checked by checksum
+│   │   ├── em_inputs.py       FIB-SEM inputs, made from the raw data and kept in data/manuscript/cache/
+│   │   ├── particles.py       the manuscript's Qt particles, from instance labels or a binary mask
 │   │   ├── agglomerates.py    the manuscript's agglomerates (DBSCAN) and their convex-hull volumes
 │   │   ├── prepare.py         prepare(run): everything the figures plot, as small files
 │   │   ├── prepare_sem.py     the same for the SEM figure
@@ -134,8 +135,9 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 ## Manuscript figures (`manuscript.manuscript_figures(run_dir)` → `<run>/manuscript_figures/`)
 
 Needs `em_export/` (`qtft.em_export_run`) and `manuscript_figures/simulation_data/` (`qtft.manuscript_export`) of the
-run, and once `manuscript.import_em_inputs(clone)`: the FIB-SEM inputs of the manuscript's figures → `data/manuscript/raw/`
-(not in git). Figures: `Figure_simulation_HEK/`, `Figure_simulation_neuron_FIB-SEM/` and, for a periodic box larger
+run, for the FIB-SEM figures the raw data (`data/<folder>/raw/`, `datasets.md`), for the SEM figure its reference. The
+FIB-SEM inputs are made from the raw data at the first use (`data/manuscript/cache/<dataset>/`, not in git) and again when
+a raw file changes. Figures: `Figure_simulation_HEK/`, `Figure_simulation_neuron_FIB-SEM/` and, for a periodic box larger
 than the SEM field of view, `Figure_simulation_neuron_SEM/`; each has `inputs/` (table below), `02_code/`
 (`python 02_code/render.py` draws the figure again; needs numpy, scipy, pandas, matplotlib and Arial, neither this
 package nor the run) and `outputs/` (`<figure>_final_figure.pdf`, `.svg` and `.png`, 180 × 170 mm;

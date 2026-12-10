@@ -24,8 +24,6 @@ SEM_REASON = ("Scanning electron microscopy: the microscope writes each field as
 TITLE = {"hek_fibsem": "Simulated Qt–Ftn agglomeration compared with FIB-SEM of a HEK293T cell",
          "neuron_fibsem": "Simulated Qt–Ftn agglomeration compared with FIB-SEM of neurons",
          "neuron_sem": "Simulated Qt–Ftn agglomeration compared with SEM of neurons"}
-EM_FIGURE = {"hek_fibsem": "Figure_FIB-SEM_HEK",
-             "neuron_fibsem": "Figure_FIB-SEM_neuron_baseline and Figure_FIB-SEM_neuron_glutamate"}
 NAMES = {"hek": "HEK293T cell", "baseline": "baseline neuron", "glutamate": "glutamate-stimulated neuron",
          "simulation": "simulation"}
 
@@ -195,8 +193,8 @@ def write_folder_files(folder: Path, mode: str) -> None:
     record = json.loads((folder / "inputs" / "prepared.json").read_text(encoding="utf-8"))
     sem, text = mode == "neuron_sem", legend(folder, mode)
     main = f"{name}_final_figure"
-    source = (f"EM data: the prepared inputs of {EM_FIGURE[mode]} (manuscript commit "
-              f"{(record.get('em') or {}).get('manuscript_commit', 'unknown')})." if not sem else
+    source = ("EM data: " + ", ".join(Path(f["path"]).name for e in record["em"].values() for f in e["inputs"])
+              + "." if not sem else
               f"EM data: the SEM reference {record['sem_reference']} of qtft-EMcomparison.")
     (folder / "02_code" / "requirements.txt").write_text("".join(f"{p}\n" for p in PACKAGES))
     (folder / "README.md").write_text(f"""# {name}
@@ -262,8 +260,8 @@ legend is written and approved in the manuscript Google Doc.
     if sem:
         vendor, extra = {"status": "NOT_APPLICABLE", "reason": SEM_REASON}, {}
     else:
-        vendor = {"status": "MISSING", "reason": f"The EM panels reuse the prepared inputs of {EM_FIGURE[mode]}, whose "
-                                                 "native FIB-SEM files have not been supplied; the simulation has none."}
+        vendor = {"status": "MISSING", "reason": "The EM panels are made from FIB-SEM image stacks and masks whose native "
+                                                 "acquisition files have not been supplied; the simulation has none."}
         extra = {"exports_committed_without_receipt": {
             "reason": "The FIB-SEM acquisition files are missing, so a build receipt cannot be issued; the exports "
                       "come from the committed code and inputs.", "declared": today}}

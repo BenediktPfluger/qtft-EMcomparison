@@ -32,7 +32,7 @@ and never imports qtft.
 | `data/<mode>/raw/` | experimental input data (not in git) |
 | `data/neuron_sem/colab_selection/<selection>/` | the SEM field-of-view selection made on Colab (`03a`; not in git) |
 | `data/<mode>/reference/<version>/` | the reference of one data version: tables, figures, report (not in git) |
-| `data/manuscript/raw/` | FIB-SEM inputs of the manuscript figures (`qtft_em.manuscript.import_em_inputs`; not in git) |
+| `data/manuscript/cache/` | FIB-SEM inputs of the manuscript figures, made from the raw data (not in git) |
 | `docs/` | datasets, processing and metrics, figures, repository structure |
 | `tests/` | tests (`pytest -q`; `-m "not slow"` without the experimental data) |
 
@@ -50,7 +50,8 @@ compare(run_dir, seed=1)                      # the virtual sample cut elsewhere
 
 The run needs its EM export (`qtft.em_export_run(run_dir)` in qtft-lammps); the references are built once with the
 notebooks `01`, `02`, `03b`. Comparing runs needs only the references (`data/<mode>/reference/`) and the SEM selection
-(`data/neuron_sem/colab_selection/`), about 45 MB; the raw data only for building references, viewer and video.
+(`data/neuron_sem/colab_selection/`), about 45 MB; the raw data only for building references, viewer, video
+and the manuscript figures.
 
 ## Install
 

@@ -4,8 +4,8 @@
 
 Everything is computed here, so that the script that draws a figure only plots these files and needs neither this
 package nor the run. Needed in the run: em_export/ (qtft.em_export_run) and manuscript_figures/simulation_data/
-(qtft.manuscript_export); for the FIB-SEM figures also the inputs of em_inputs.import_em_inputs, for the SEM figure
-the reference of neuron_sem.
+(qtft.manuscript_export); for the FIB-SEM figures also the raw data in data/ (em_inputs.py), for the SEM figure the
+reference of neuron_sem.
 
 FIB-SEM figures: experiment and simulation through the same steps. The simulation is seen through a window of the
 experiment's size (volumes.py; neuron: particles touching a face removed, as in its segmentation). Agglomerates:
@@ -318,11 +318,11 @@ def _record(run_dir: Path, sim: SimRun, mode: str, s: ManuscriptSettings, qtft: 
             + [file_record(run_dir / OUT_SUBDIR / SIM_DATA / f, run_dir) for f in SIM_FILES], **extra}
 
 
-def _fibsem(mode: str, sim: SimRun, s: ManuscriptSettings, out: Path, raw_dir) -> tuple[dict, dict, dict]:
+def _fibsem(mode: str, sim: SimRun, s: ManuscriptSettings, out: Path, data_dir) -> tuple[dict, dict, dict]:
     """FIB-SEM figure: label volumes and faces written to out; returns (tables, jsons, record)."""
     from matplotlib.image import imsave
     ms = MODE_SETTINGS[mode]()
-    cells = {n: em_inputs.load_cell(n, raw_dir) for n in EM_DATASETS[mode]}
+    cells = {n: em_inputs.load_cell(n, data_dir) for n in EM_DATASETS[mode]}
     em = EM_DATASETS[mode][-1]
     samples = {n: [em_sample(c, s)] for n, c in cells.items()}
     samples[SIM] = simulation_samples(sim, cells[em], ms.edge_removed, s)
@@ -341,13 +341,12 @@ def _fibsem(mode: str, sim: SimRun, s: ManuscriptSettings, out: Path, raw_dir) -
         boxes[n] = {"replica": x.replica, "n_particles": len(x.points), "volume_voxels_zyx": x.volume_voxels_zyx,
                     "voxel_nm": cell.voxel_nm, "downsample": cell.downsample, "faces": sorted(faces),
                     "z_from_last_slice": n in em_inputs.Z_DOWN, "window_offset_zyx_nm": x.offset_zyx}
-    src = (Path(raw_dir) if raw_dir is not None else em_inputs.RAW_DIR) / "source.json"
-    record = {"em": json.loads(src.read_text()) if src.exists() else None, "compared_dataset": em,
+    record = {"em": {n: c.source for n, c in cells.items()}, "compared_dataset": em,
               "edge_removed": ms.edge_removed}
     return tables, {"numbers": numbers, "boxes": boxes}, record
 
 
-def prepare(run_dir, figures=None, settings: ManuscriptSettings = ManuscriptSettings(), raw_dir=None) -> dict:
+def prepare(run_dir, figures=None, settings: ManuscriptSettings = ManuscriptSettings(), data_dir=None) -> dict:
     """Prepare the inputs of the manuscript figures of a run. figures: keys of FIGURES (None: all the run allows; the
     SEM figure needs a periodic box larger than the SEM field of view). Returns {key: inputs folder}; an existing
     inputs folder is replaced once the new one is complete."""
@@ -378,7 +377,7 @@ def prepare(run_dir, figures=None, settings: ManuscriptSettings = ManuscriptSett
                 from .prepare_sem import sem_inputs
                 own, jsons, record = sem_inputs(sim, new)
             else:
-                own, jsons, record = _fibsem(mode, sim, settings, new, raw_dir)
+                own, jsons, record = _fibsem(mode, sim, settings, new, data_dir)
             _write(new, {**tables, **own},
                    {**jsons, "model": model, "prepared": _record(run_dir, sim, mode, settings, qtft, **record)})
             shutil.rmtree(folder / "inputs", ignore_errors=True)
