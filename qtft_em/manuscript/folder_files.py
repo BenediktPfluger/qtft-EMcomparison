@@ -61,16 +61,16 @@ def legend_model(model: dict) -> list[str]:
         bond = (" Each bond is anchored on the surfaces of its two particles and can tilt"
                 + (f" (root-mean-square sideways displacement of its anchors, {wobble:g} nm)." if wobble is not None
                    else " freely."))
-    a = (f"a, Coarse-grained Brownian-dynamics model. Qt (diameter {2 * m['qt_radius_nm']:g} nm) and Ftn (Ft; "
-         f"{2 * m['ft_radius_nm']:g} nm) diffuse as spheres. Ft binds Qt at contact at a rate proportional to the "
+    a = (f"a, Coarse-grained Brownian-dynamics model. Qt (diameter {2 * m['qt_radius_nm']:g} nm) and Ftn ("
+         f"{2 * m['ft_radius_nm']:g} nm) diffuse as spheres. Ftn binds Qt at contact at a rate proportional to the "
          f"calcium loading of calmodulin, f (kon = {m['k_on_per_s']:,g} s⁻¹ at full loading); every bond breaks at the "
          f"rate koff(f), which falls from {m['k_off_free_per_s']:g} s⁻¹ without calcium to {m['k_off_ca_per_s']:g} s⁻¹ "
-         f"at full loading. r0, center-to-center distance of a bond.{bond} Inset, loading during the calcium influx "
+         f"at full loading. r0, center-to-center distance of a bond.{bond} Inset, loading during the Ca²⁺ influx "
          f"({m['t_influx_start_s']:g}–{m['t_influx_end_s']:g} s, gray).")
     *first, last = [f"{t:g}" for t in m["snapshot_times_s"]]
     times = f"{', '.join(first)} and {last}" if first else last
     b = (f"b, Simulated particles at {times} s in a {_edge(m)} cut out of the simulation box ({_box(m['box_nm'])}; "
-         f"{m['qt_per_um3']:g} Qt and {m['ft_per_um3']:g} Ft per µm³). Scale bar, 500 nm.")
+         f"{m['qt_per_um3']:g} Qt and {m['ft_per_um3']:g} Ftn per µm³). Scale bar, 500 nm.")
     return [a, b]
 
 

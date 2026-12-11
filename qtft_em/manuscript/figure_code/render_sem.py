@@ -29,7 +29,7 @@ BEHIND, BESIDE = "#bdbdbd", "#cfcfcf"                      # Qt not in the secti
 NN_MAX_NM = 250
 SIDE_WIDTH_NM, SIDE_DEPTH_NM = 560.0, 160.0                # side view: width, and half depth along the line of sight
 COLUMNS, WIDTH, HEIGHT = (10, 56, 102, 148), 31, 26        # panels (mm)
-ROW_C, ROW_IMAGES, ROW_D, ROW_H = 42, 50, 93, 134
+ROW_C, ROW_IMAGES, ROW_D, ROW_H = 43.1, 51.1, 93, 134
 
 
 # ------------------------------------------------------------------------------------------------ c

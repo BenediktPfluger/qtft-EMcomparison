@@ -420,7 +420,7 @@ def test_times(monkeypatch):
     p = importlib.import_module("panels")
     model = {"t_influx_start_s": 0.2, "t_influx_end_s": 30.2}
     assert [p._phase(t, model) for t in (0.2, 5.2, 30.200000000000003, 31)] == [
-        "baseline", "influx", "end of influx", "after influx"]
+        "baseline", "Ca$^{2{+}}$ influx", "end of Ca$^{2{+}}$ influx", "after Ca$^{2{+}}$ influx"]
     assert p._time_ticks([0, 30.2, 0.2], 32) == [0, 30.2] and p._time_ticks([0, 40, 10], 43) == [0, 10, 40]
 
 

@@ -22,7 +22,7 @@ EXPERIMENTS = {
 NN_MAX_NM = {"glutamate": 300, "hek": 200}                  # range of panel e
 SPHERES = {"hek": "#6b7b8c"}                                # panel h: grey, black spheres would show no shape
 COLUMNS, WIDTH, HEIGHT = (10, 56, 102, 148), 31, 26        # panels e–g, k (mm)
-ROW_C, ROW_D, ROW_H = 42, 93, 134
+ROW_C, ROW_D, ROW_H = 43.1, 93, 134
 
 
 def main():

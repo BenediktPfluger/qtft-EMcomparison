@@ -177,12 +177,12 @@ def panel_model(page, x, y, model, calcium) -> None:
 
     # binding
     y1 = 10.5
-    ax.text(0, 2.2, "Binding: Ca$^{2{+}}$-loaded Ft binds Qt at contact", va="baseline")
+    ax.text(0, 2.2, "Binding: Ca$^{2{+}}$-loaded Ftn binds Qt at contact", va="baseline")
     put(4.5, y1, "qt", QT_FREE)
     put(15, y1, "ft", FT_FREE)
     put(33.5, y1, "qt", QT_BOUND)
     put(33.5 + c, y1, "ft", FT_BOUND)
-    for xx, t in ((4.5, "Qt"), (15, "Ft")):
+    for xx, t in ((4.5, "Qt"), (15, "Ftn")):
         ax.text(xx, y1 - 5, t, ha="center", va="center")
     ax.text(10.8, y1, "+", ha="center", va="center", fontsize=7)
     _rates(ax, 19.2, y1)
@@ -245,7 +245,8 @@ def _phase(t, model) -> str:
     if t <= model["t_influx_start_s"] + tol:
         return "baseline"
     end = model["t_influx_end_s"]
-    return "end of influx" if abs(t - end) <= tol else "influx" if t < end else "after influx"
+    influx = "Ca$^{2{+}}$ influx"
+    return f"end of {influx}" if abs(t - end) <= tol else influx if t < end else f"after {influx}"
 
 
 def _time_ticks(times, span, room=0.18) -> list:
@@ -288,7 +289,7 @@ def panel_snapshots(page, x, y, model, snap) -> None:
             ax.text(e[0] + 310, e[2] - 100, "500 nm", ha="center", va="top")
     ax = page.canvas(x + 30, y + 33.2, 62, 3)
     for k, (colour, label, r) in enumerate(((QT_FREE, "Qt free", 1.1), (QT_BOUND, "Qt bound", 1.1),
-                                            (FT_FREE, "Ft free", 0.65), (FT_BOUND, "Ft bound", 0.65))):
+                                            (FT_FREE, "Ftn free", 0.65), (FT_BOUND, "Ftn bound", 0.65))):
         ax.add_patch(Circle((2 + k * 14.5, 1.4), r, color=colour, lw=0))
         ax.text(4 + k * 14.5, 1.5, label, va="center")
 
@@ -347,7 +348,7 @@ def panel_boxes(page, y, datasets, boxes, particles, x0=4.0, gap=9.0, height=34.
                   np.degrees(np.arctan2(dy, dx)), mm)
         _box_axis(ax, r, [(X, v, 0) for v in ys], ys, (1.8, -0.8), (X, Y / 2, 0), "y", (4, -2.6), 0, mm)
         _box_axis(ax, r, [(X, Y, v) for v in zs], zs, (1.8, 0), (X, Y, Z / 2), "z", (4, 0), 0, mm)
-        page.text(x, y, heading, fontsize=7, color=colour)
+        page.text(x, y + 1.9, heading, fontsize=7, color=colour, va="baseline")     # a superscript moves no heading
         x += w * s + gap
 
 
@@ -541,11 +542,11 @@ def panel_size_histogram(ax, datasets, agg, column, edges, xlabel) -> None:
 
 
 def panel_coordination(ax, coordination) -> None:
-    for k, (species, colour) in enumerate((("Qt", QT_BOUND), ("Ft", FT_BOUND))):
+    for k, (species, name, colour) in enumerate((("Qt", "Qt", QT_BOUND), ("Ft", "Ftn", FT_BOUND))):
         d = coordination[coordination["species"] == species]
         for b, g in d.groupby("n_bonds"):
             _bar(ax, b + (k - 0.5) * 0.4, g, "percent_of_bound", colour, 0.4)
-        ax.bar([0], [0], color=colour, label=f"{species} bound")
+        ax.bar([0], [0], color=colour, label=f"{name} bound")
     shown = coordination.loc[coordination["percent_of_bound"] >= 0.2, "n_bonds"]
     ax.set(xlim=(0.3, (shown.max() if len(shown) else 5) + 0.9), xlabel="Bonds per particle",
            ylabel="Bound particles (%)")
