@@ -225,12 +225,15 @@ def panel_model(page, x, y, model, calcium) -> None:
     ax.text(72.5, 36.6, "agglomerate", ha="center", va="center")
     _spheres_mm(ax, pts, rad, col)
     # calcium
-    t0, t1 = model["t_influx_start_s"], model["t_influx_end_s"]
+    t0, end = model["t_influx_start_s"], model["time_s"]          # shown up to the frame of the figure
+    t1 = min(model["t_influx_end_s"], end)
     i = page.axes(x + 70, y + 3.8, 14.5, 9)
     i.axvspan(t0, t1, color="#D3D3D3", alpha=0.5, lw=0)
-    i.plot(calcium["time_s"], calcium["loading"], color="k")
-    span = float(calcium["time_s"].max()) * 1.06
-    i.set(xlim=(0, span), ylim=(0, 1.1), yticks=[0, 1], xticks=_time_ticks([0, t1, t0], span))
+    shown = calcium[calcium["time_s"] <= end + 1e-9]
+    i.plot(np.r_[shown["time_s"], end], np.r_[shown["loading"], np.interp(end, calcium["time_s"], calcium["loading"])],
+           color="k")
+    span = end * 1.06
+    i.set(xlim=(0, span), ylim=(0, 1.1), yticks=[0, 1], xticks=_time_ticks([0, end, t0], span))
     i.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     i.minorticks_off()
     i.tick_params(pad=1.5)
