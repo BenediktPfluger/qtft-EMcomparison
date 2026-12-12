@@ -37,7 +37,7 @@ face the same way (`processing_and_metrics.md`).
 The earlier r9 mask (`neuron_fibsem.R9`) in three variants of the object probability
 table, `r9-all_…` (1336 cages), `r9-p0.5_…` (P(correct) ≥ 0.5: 1020 cages) and `r9-p0.8_…` (≥ 0.8: 820 cages). The
 mask centroids equal the positions of the probability table (to 0.05 voxel). Check against the curation handover
-(all r9 cages, DBSCAN 75 nm, min 5): nearest neighbour median 58.7 nm, 57 % in 43 agglomerates (largest 53), 26.5 %
+(all r9 cages, DBSCAN 75 nm, min 5): nearest neighbor median 58.7 nm, 57 % in 43 agglomerates (largest 53), 26.5 %
 without another cage within 75 nm, all reproduced.
 
 A new mask is a new `mask_file` and `mask_version`, i.e. a new reference version; old versions stay.

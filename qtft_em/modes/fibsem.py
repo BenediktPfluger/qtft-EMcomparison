@@ -310,7 +310,7 @@ def fractal_table(res) -> pd.DataFrame:
                              n_agglomerates=v["n"], intercept=v.get("intercept", np.nan),
                              kmin=v.get("kmin", np.nan)))
     R = res["R"]
-    for sym, key, k2, method in (("d_n", "neighbours", "dn", "neighbours within radius N(R)"),
+    for sym, key, k2, method in (("d_n", "neighbours", "dn", "neighbors within radius N(R)"),
                                  ("d_m", "volume", "dm", "volume within radius M(R)")):
         c = res.get(key)
         if c is None:
@@ -449,7 +449,7 @@ def process_run(sim, experiment_zyx_nm, rule, variant: str = "volume", seed: int
     `touches_border` when a cage sphere reaches a face (as segmented cages reaching the volume face). With
     rule.edge_removed (edge-removed segmentation) the Qt whose sphere reaches a face are removed first, and an
     agglomerate is at the border if a centre lies within rule.edge_margin_nm of a face (as in the experiment).
-    variant "box": the whole box; links and nearest neighbours across the periodic faces, agglomerates put together
+    variant "box": the whole box; links and nearest neighbors across the periodic faces, agglomerates put together
     across them; agglomerates wrapping around the box (percolating) are left out of the geometry.
     Both: linked groups (rule.link_nm, rule.min_qt), giant split (rule.split_min_qt), replicas as bootstrap units,
     spheres of the simulation's Qt radius for the voxel-based metrics. rule: the settings of the reference

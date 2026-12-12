@@ -136,7 +136,7 @@ SUMMARY_ROWS = {   # mode: [(key, label, format)]
                    ("FOV|frac_nn_le_link", "fraction with NN ≤ 75 nm", ".3f"),
                    ("cluster|n_qt", "Qt per agglomerate", ".3g"),
                    ("cluster (shape)|rg_nm", "radius of gyration (nm)", ".1f"),
-                   ("Qt|nn_nm", "nearest-neighbour distance (nm)", ".1f"),
+                   ("Qt|nn_nm", "nearest-neighbor distance (nm)", ".1f"),
                    ("fit|size-Rg slope D", "size vs R_g: slope D", ".2f")],
 }
 MODE_LABEL = {"hek_fibsem": "HEK FIB-SEM", "neuron_fibsem": "neuron FIB-SEM", "neuron_sem": "neuron SEM"}
@@ -154,7 +154,7 @@ def _bound(func, ds):
 
 def _summary(results: dict, out: Path, labels: list, colors: list) -> None:
     """summary.csv (key numbers of every mode: experiment and every run) and summary.pdf (cover with them, then for
-    every mode: share of Qt in agglomerates, nearest neighbours, R_g against agglomerate size on linear axes)."""
+    every mode: share of Qt in agglomerates, nearest neighbors, R_g against agglomerate size on linear axes)."""
     from .figures import fibsem as ff, sem as fs
     from .report import make_report
     rows = []

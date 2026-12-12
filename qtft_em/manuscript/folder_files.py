@@ -63,7 +63,7 @@ def legend_model(model: dict) -> list[str]:
     a = (f"a, Model. Qt (diameter {2 * m['qt_radius_nm']:g} nm) and Ftn ({2 * m['ft_radius_nm']:g} nm) diffuse as "
          f"spheres. Ca²⁺-loaded Ftn binds Qt at contact (kon = {m['k_on_per_s']:,g} s⁻¹ × loading f); bonds break at "
          f"koff(f), {m['k_off_free_per_s']:g} s⁻¹ without and {m['k_off_ca_per_s']:g} s⁻¹ at full loading. r0, bond "
-         f"length.{bond} {_inset(m)}")
+         f"length.{bond} Inset, calcium loading of calmodulin, f.")
     *first, last = [f"{t:g}" for t in m["snapshot_times_s"]]
     times = f"{', '.join(first)} and {last}" if first else last
     b = (f"b, Simulation at {times} s: {_edge(m)} cut out of the simulation box ({_box(m['box_nm'])}; "
@@ -71,70 +71,33 @@ def legend_model(model: dict) -> list[str]:
     return [a, b]
 
 
-def _inset(m: dict) -> str:
-    """The inset of panel a ends at the time of the compared frame."""
-    t0, t1, end = m["t_influx_start_s"], m["t_influx_end_s"], m["time_s"]
-    influx = f"{t0:g}–{t1:g} s" if t1 <= end + 1e-6 else f"from {t0:g} s, {t1 - t0:g} s long"
-    return f"Inset, loading f until {end:g} s; gray, Ca²⁺ influx ({influx})."
-
-
 def _error_bars(n: int) -> str:
     return f" Simulation bars, mean ± s.d. of {n} runs; dots, single runs." if n >= MIN_REPLICAS else ""
-
-
-def _density_note(x: _Inputs) -> str:
-    """Where the Qt of the compared cell lie, if they fill little of the imaged volume."""
-    notes = []
-    for name, p in x.csv("particles").groupby("dataset", sort=False):
-        box = x.json("boxes")[name]
-        size = [n * box["voxel_nm"] for n in box["volume_voxels_zyx"][::-1]]
-        for axis, length in zip("xyz", size):
-            lo, hi = p[f"{axis}_nm"].min(), p[f"{axis}_nm"].max()
-            if name != "simulation" and (hi - lo) < 0.8 * length:
-                notes.append(f"the Qt of the {NAMES[name]} lie between {axis} = {lo / 1000:.1f} and {hi / 1000:.1f} µm "
-                             f"of {length / 1000:.1f} µm")
-    return " (whole imaged volume; " + "; ".join(notes) + ")" if notes else ""
 
 
 def legend_fibsem(x: _Inputs, record: dict, model: dict, numbers: dict) -> list[str]:
     s, em = record["settings"], record["compared_dataset"]
     dens = x.csv("densities")
     n_rep = len(record["replicas"])
-    nn = x.csv("nearest_neighbour")
-    nn_max = {"hek": 200, "glutamate": 300}[em]             # as in figure_code/render_fibsem.py
-    beyond = ", ".join(f"{NAMES[k]} {100 * (g['nn_nm'].dropna() > nn_max).mean():.1f}%"
-                       for k, g in nn.groupby("dataset", sort=False))
     sim_um3 = dens.loc[dens["dataset"] == "simulation", "volume_um3"].iloc[0]
     em_um3 = {k: dens.loc[dens["dataset"] == k, "volume_um3"].iloc[0] for k in dens["dataset"].unique()
               if k != "simulation"}
     vol = ", ".join(f"{NAMES[k]} {v:.1f} µm³" for k, v in em_um3.items())
-    edge = " Qt cut by a face of the volume are left out, as in the segmentation." if record["edge_removed"] else ""
-    sizes = x.csv("equal_size")
-    shown = {k: _and([int(n) for n in g.drop_duplicates("target_qt").sort_values("target_qt")["n_qt"]])
-             for k, g in sizes.groupby("dataset", sort=False)}
-    h = (" and ".join(f"{v} Qt ({NAMES[k]})" for k, v in shown.items()) if shown else "similar size")
-    df = ", ".join(f"{NAMES[k]} {numbers[k]['D_f']:.2f}" for k in (em, "simulation")
-                   if numbers[k].get("D_f") is not None)
     return [
         f"c, Qt in the imaged volume{'s' if len(em_um3) > 1 else ''} ({vol}) and in a virtual volume of the "
         f"simulation at {model['time_s']:g} s ({sim_um3:.1f} µm³). Colors, agglomerates (DBSCAN, ε = "
-        f"{s['eps_nm']:g} nm, ≥ {s['min_samples']} Qt; in all panels); dark gray, Qt outside agglomerates; walls, "
-        f"FIB-SEM images.{edge}",
-        f"d, Qt and agglomerates per volume{_density_note(x)}.{_error_bars(n_rep)}",
-        f"e, Nearest-neighbor distances between Qt centers; above {nn_max} nm not shown ({beyond}).",
-        "f, Pair correlation g(r) of the Qt in agglomerates; numbers, highest peak.",
+        f"{s['eps_nm']:g} nm, ≥ {s['min_samples']} Qt; in all panels); gray, Qt outside agglomerates.",
+        f"d, Qt and agglomerates per volume.{_error_bars(n_rep)}",
+        "e, Nearest-neighbor distances between Qt centers.",
+        "f, Pair correlation g(r) of the Qt in agglomerates.",
         f"g, Qt number against radius of gyration of each agglomerate; dashed, fits N ~ Rg^Df to agglomerates of "
-        f"≥ {numbers[em]['D_f_min_qt']} Qt" + (f" (Df: {df})." if df else "."),
-        f"h, Agglomerates of {h}, longest axis horizontal. Scale bar, 100 nm.",
+        f"≥ {numbers[em]['D_f_min_qt']} Qt.",
+        f"h, Agglomerates of similar size in the {NAMES[em]} and the simulation, longest axis horizontal. Scale bar, "
+        "100 nm.",
         f"i, Share of the Qt per agglomerate size; 1, no other Qt within {s['eps_nm']:g} nm; 2–4, small groups "
         "outside agglomerates.",
-        "j, Convex-hull volume of the agglomerates; numbers, median and count.",
-        "k, Bonds per bound particle in the simulation.",
-        f"Experiment, one volume of one cell per condition; simulation, {_replicas(n_rep)}. Analyses are descriptive."]
-
-
-def _and(v: list) -> str:
-    return f"{', '.join(map(str, v[:-1]))} and {v[-1]}" if len(v) > 1 else "".join(map(str, v))
+        "j, Convex-hull volume of the agglomerates.",
+        "k, Coordination distribution: bonds per bound particle in the simulation."]
 
 
 def legend_sem(x: _Inputs, record: dict, model: dict, numbers: dict) -> list[str]:

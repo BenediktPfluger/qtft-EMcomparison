@@ -137,7 +137,7 @@ def p_nn_distribution(ax, ds):
     ax.axvline(s.link_nm, color="0.5", lw=GUIDE_LW, ls=":")
     ax.set_xlim(0, 250)
     peak_labels(ax, peaks)
-    ax.set_xlabel("nearest-neighbour distance (nm)")
+    ax.set_xlabel("nearest-neighbor distance (nm)")
     ax.set_ylabel(f"fraction of Qt per {s.nn_bin_nm:g} nm bin")
     _legend(ax, ds)
 
@@ -156,7 +156,7 @@ def p_nn_cumulative(ax, ds):
     ax.axvline(s.link_nm, color="0.5", lw=GUIDE_LW, ls=":")
     ax.set_xlim(0, 250)
     ax.set_ylim(0, 1.02)
-    ax.set_xlabel("nearest-neighbour distance (nm)")
+    ax.set_xlabel("nearest-neighbor distance (nm)")
     ax.set_ylabel("cumulative fraction of Qt")
     _legend(ax, ds, loc="lower right")
 
@@ -379,13 +379,13 @@ FIGURES = [
      p_frac_in_clusters),
     ("excess_over_random", "excess over random", "Fraction of Qt in agglomerates minus its mean over 20 random "
      "placements of the same number of Qt in the same frame (minimum distance = 1st percentile of the SEM nearest-"
-     "neighbour distances).", p_excess),
-    ("fraction_nn_within_link", "neighbour within 75 nm", "Fraction of Qt whose nearest neighbour is closer than the "
+     "neighbor distances).", p_excess),
+    ("fraction_nn_within_link", "neighbor within 75 nm", "Fraction of Qt whose nearest neighbor is closer than the "
      "linking distance.", p_frac_nn),
-    ("nn_distribution", "nearest neighbour", "Nearest-neighbour distances of the counted Qt (neighbours: any Qt of the "
+    ("nn_distribution", "nearest neighbor", "Nearest-neighbor distances of the counted Qt (neighbors: any Qt of the "
      "frame), all FOVs pooled (fraction per 5 nm bin); label: peak (bin centre). Dotted: linking distance.",
      p_nn_distribution),
-    ("nn_cumulative", "nearest neighbour, cumulative", "Cumulative fraction of Qt with a neighbour closer than the "
+    ("nn_cumulative", "nearest neighbor, cumulative", "Cumulative fraction of Qt with a neighbor closer than the "
      "distance, pooled over cells (SEM) or replicas (simulation; blocks of sections with fewer than 5), 95 % band "
      "from resampling them; dashed: random placement.", p_nn_cumulative),
     ("pair_correlation", "pair correlation", "g(r) in the image plane (translation edge correction, 20 nm bins), pooled "
@@ -411,9 +411,9 @@ FIGURES = [
      "border.", _shape_panel("elongation", "elongation")),
     ("shape_area_fraction", "Qt area fraction", "Qt area / hull grown by the Qt radius, agglomerates not at the border.",
      _shape_panel("qt_area_fraction", "Qt area fraction")),
-    ("shape_coordination", "coordination", "Neighbours within the linking distance, mean per agglomerate, agglomerates "
-     "not at the border.", _shape_panel("coordination", "neighbours within 75 nm")),
-    ("shape_nn_inside", "NN inside", "Mean nearest-neighbour distance inside the agglomerate, agglomerates not at the "
+    ("shape_coordination", "coordination", "Neighbors within the linking distance, mean per agglomerate, agglomerates "
+     "not at the border.", _shape_panel("coordination", "neighbors within 75 nm")),
+    ("shape_nn_inside", "NN inside", "Mean nearest-neighbor distance inside the agglomerate, agglomerates not at the "
      "border.", _shape_panel("intra_nn_nm", "NN distance inside (nm)")),
     ("size_vs_rg_fit", "size vs radius of gyration", "Qt per agglomerate against R_g (log-log), agglomerates not at the "
      "border; dashed: D = 1/ν from the fit of R_g = a n^ν (log R_g on log n), with ≥ 20 agglomerates spanning "
@@ -454,13 +454,13 @@ _KEY_ROWS = [("FOV|qt_per_um2", "Qt per µm²", ".3g"),
             ("FOV|frac_in_clusters", "fraction of Qt in agglomerates", ".3f"),
             ("FOV|excess_frac_in_clusters", "excess over random", ".3f"),
             ("FOV|frac_nn_le_link", "fraction with NN ≤ 75 nm", ".3f"),
-            ("Qt|nn_nm", "nearest-neighbour distance (nm)", ".1f"),
+            ("Qt|nn_nm", "nearest-neighbor distance (nm)", ".1f"),
             ("cluster|n_qt", "Qt per agglomerate", ".3g"),
             ("cluster (shape)|rg_nm", "radius of gyration (nm)", ".1f"),
             ("cluster (shape)|max_diameter_nm", "maximum diameter (nm)", ".0f"),
             ("cluster (shape)|qt_area_fraction", "Qt area fraction", ".3f"),
             ("cluster (shape)|elongation", "elongation", ".2f"),
-            ("cluster (shape)|coordination", "neighbours within 75 nm", ".2f"),
+            ("cluster (shape)|coordination", "neighbors within 75 nm", ".2f"),
             ("cluster (shape)|intra_nn_nm", "NN inside (nm)", ".1f"),
             ("fit|size-Rg slope D", "size vs R_g: slope D", ".2f"),
             ("Qt|diam_nm", "Qt profile diameter (nm)", ".1f")]

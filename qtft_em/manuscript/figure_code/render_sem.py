@@ -1,7 +1,7 @@
 """Draws the simulation figure next to SEM data from inputs/: python 02_code/render.py → outputs/
 
 Needs numpy, scipy, pandas, matplotlib and Arial; nothing else. a model, b snapshots of the simulation, c SEM image,
-how a section of the simulation box becomes a virtual SEM image, d densities, e nearest-neighbour distances, f pair
+how a section of the simulation box becomes a virtual SEM image, d densities, e nearest-neighbor distances, f pair
 correlation, g size against radius of gyration, h diameters of the Qt profiles, i Qt per group size, j agglomerate
 areas, k bonds per particle.
 """
@@ -257,7 +257,7 @@ def main():
     nn = p.table("nearest_neighbour")
     width = nn["bin_hi_nm"].iloc[0] - nn["bin_lo_nm"].iloc[0]
     _stairs(ax, nn, NN_MAX_NM)
-    ax.set_xlabel("Nearest-neighbour distance (nm)")
+    ax.set_xlabel("Nearest-neighbor distance (nm)")
     _legend(ax, f"peak ({width:g} nm bins)", lambda n: f"{numbers[n]['nn_peak_nm']:g} nm")
     page.letter(93, ROW_D - 5, "f")
     panel_pair_correlation(page.axes(COLUMNS[2], ROW_D, WIDTH, HEIGHT), p.table("pair_correlation"), numbers)

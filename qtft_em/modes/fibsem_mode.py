@@ -49,7 +49,7 @@ class FibsemModeSettings:
     @property
     def edge_margin_nm(self) -> float:
         """Border margin of edge-removed segmentations: a cage centre this close to a face marks its agglomerate
-        as cut (the removed cage's centre lies within one radius of the face, its neighbour within one link)."""
+        as cut (the removed cage's centre lies within one radius of the face, its neighbor within one link)."""
         return QT_RADIUS_NM + self.link_nm
 
     @property

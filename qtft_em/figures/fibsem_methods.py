@@ -239,7 +239,7 @@ def page_edges(em: dict, run: dict):
     fig = plt.figure(figsize=A4)
     _title(fig, f"F03  Edges of the volume ({run['label']})")
     if info["variant"] != "volume":
-        _cap(fig, "Variant 'box': the whole periodic box is analysed, with links and nearest neighbours across its "
+        _cap(fig, "Variant 'box': the whole periodic box is analysed, with links and nearest neighbors across its "
                   "faces; there is no edge. Agglomerates that wrap around the box (percolating) are left out of the "
                   "geometry.", 0.92)
         return fig
@@ -453,14 +453,14 @@ def page_statistics(em: dict, run: dict):
     n_rep = len(reps)
     _cap(fig, f"Top: per replica (dots), all replicas pooled (line) and the EM (dashed): share of the Qt in "
               f"agglomerates, median distance to the nearest Qt, and the three dimensions (D_f from R_g against N, "
-              f"d_n from the neighbours within R, d_m from the volume within R). Bottom: the D_f fit (agglomerates "
+              f"d_n from the neighbors within R, d_m from the volume within R). Bottom: the D_f fit (agglomerates "
               f"with ≥ {s['df_min_n']} Qt; grey: smaller ones, not fitted) and $\\langle N(R)\\rangle$ with the fit "
               f"window of each dataset (shaded in its colour; none: no scaling range); fit windows {win}. "
               f"95 % intervals and errors: simulation "
               + (f"{n_rep} replicas resampled (independent samples)" if n_rep > 1 else
                  "one replica: nothing to resample, so no simulation errors (a run needs ≥ 2 replicas for them)")
               + "; EM: agglomerates of the one imaged volume resampled. Fit window of each dataset: between 2 × its "
-                "nearest-neighbour peak and 2 × the median R_g of its large agglomerates, the widest stretch spanning "
+                "nearest-neighbor peak and 2 × the median R_g of its large agglomerates, the widest stretch spanning "
                 "≥ 1.7× in R with the local slope within ±0.25 (FibsemSettings.window_*).", 0.36)
     return fig
 

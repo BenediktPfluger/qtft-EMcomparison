@@ -299,7 +299,7 @@ def _slope(ax, ds, key, ylabel):
 
 
 def p_neighbours(ax, ds):
-    _within(ax, ds, "neighbours", "neighbours within $R$, $\\langle N(R)\\rangle$", "d_\\mathrm{n}")
+    _within(ax, ds, "neighbours", "neighbors within $R$, $\\langle N(R)\\rangle$", "d_\\mathrm{n}")
 
 
 def p_neighbours_slope(ax, ds):
@@ -331,10 +331,10 @@ FIGURES = [
      "likelihood from k_min on (k_min where the fit matches the data best, Clauset et al. 2009); in brackets the "
      "95 % interval (simulation: replicas resampled; EM: agglomerates); fitted only if ≥ 10 agglomerates in the "
      "tail span ≥ 3× in size.", p_size_distribution),
-    ("nn_all", "nearest neighbour, all Qt",
+    ("nn_all", "nearest neighbor, all Qt",
      "Distance of every Qt to the nearest other Qt (fraction per 5 nm bin); label: peak (bin centre). Dotted: Qt "
      "shell diameter 42 nm.", p_nn_all),
-    ("nn_inside", "nearest neighbour in agglomerates",
+    ("nn_inside", "nearest neighbor in agglomerates",
      "Distance of every Qt to the nearest Qt of the same agglomerate, agglomerates with ≥ 6 Qt (fraction per 2 nm "
      "bin); label: peak (bin centre). Dotted: Qt shell diameter 42 nm.", p_nn_inside),
     ("rg_vs_n", "radius of gyration",
@@ -356,13 +356,13 @@ FIGURES = [
     ("pair_correlation", "pair correlation",
      "g(r) inside agglomerates with ≥ 10 Qt, density = N / hull volume of the centres, pooled. Dotted: 42 nm; "
      "dashed: g = 1; label: peak. Finite size pulls g below 1 at large r.", p_pair_correlation),
-    ("neighbours_within_radius", "neighbours within radius",
+    ("neighbours_within_radius", "neighbors within radius",
      "Mean number of other Qt centres within R of a Qt centre, agglomerates with ≥ 10 Qt; dashed: power-law fit "
-     "(slope d_n) over the fit window of each dataset: between 2 × its nearest-neighbour peak and 2 × the median "
+     "(slope d_n) over the fit window of each dataset: between 2 × its nearest-neighbor peak and 2 × the median "
      "R_g of these agglomerates, the widest stretch spanning ≥ 1.7× in R whose local slope stays within ±0.25; "
      "without such a stretch the agglomerates are too small for a scaling range and d_n is not given.",
      p_neighbours),
-    ("neighbours_local_slope", "neighbours: local slope",
+    ("neighbours_local_slope", "neighbors: local slope",
      "Local slope of <N(R)>; bar: the fit window at the fitted d_n; dotted: 3 (space-filling).",
      p_neighbours_slope),
     ("volume_within_radius", "volume within radius",

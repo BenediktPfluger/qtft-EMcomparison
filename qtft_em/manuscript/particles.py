@@ -44,14 +44,14 @@ def particles_from_labels(labels, min_voxels: int, remove_on_faces: bool) -> tup
 
 def particles_from_mask(mask, min_voxels: int, split_above_voxels: int, peak_min_distance: int,
                         smoothing_sigma: float) -> tuple[pd.DataFrame, np.ndarray]:
-    """Binary mask: connected components (6-neighbourhood) of at least min_voxels; one above split_above_voxels is
+    """Binary mask: connected components (6-neighborhood) of at least min_voxels; one above split_above_voxels is
     split by a watershed from the maxima of its smoothed distance transform, parts below min_voxels dropped.
     Returns (table, ids)."""
     from skimage.feature import peak_local_max
     from skimage.segmentation import watershed
     mask = np.asarray(mask) > 0
     components = np.zeros(mask.shape, np.int32)
-    ndi.label(mask, output=components)                                  # default structure: 6-neighbourhood
+    ndi.label(mask, output=components)                                  # default structure: 6-neighborhood
     ids = np.zeros(mask.shape, np.uint16)
     rows = []
     for k, box in enumerate(ndi.find_objects(components), start=1):

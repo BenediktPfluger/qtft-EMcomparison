@@ -1,6 +1,6 @@
 """Cage segmentation: from a 3D mask to one object per Qt cage and its centroid table.
 
-- HEK FIB-SEM: a binary mask → 3D connected components (6-neighbourhood) → speckles removed → touching cages
+- HEK FIB-SEM: a binary mask → 3D connected components (6-neighborhood) → speckles removed → touching cages
   split (only oversized blobs, erosion-core watershed) → label volume and cage table. Ported from the HEK pipeline
   (notebook 01_fibsem_segment_encapsulins) without changing what it computes.
 - Neuronal FIB-SEM: the r9 instance mask is already one id per cage → cage table directly.
@@ -43,7 +43,7 @@ def apply_lut(lut, vol) -> np.ndarray:
 
 
 def label_mask(mask, min_voxels: int = MIN_VOXELS) -> np.ndarray:
-    """Binary mask → uint16 labels 1..n: 3D connected components (6-neighbourhood), objects of fewer than
+    """Binary mask → uint16 labels 1..n: 3D connected components (6-neighborhood), objects of fewer than
     min_voxels voxels removed, numbered in raster order (as skimage.measure.label + remove_small_objects +
     relabel_sequential; int32 working array to keep the memory small)."""
     lab = np.empty(mask.shape, np.int32)

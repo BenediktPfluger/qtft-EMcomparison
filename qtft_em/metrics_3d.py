@@ -28,9 +28,9 @@ from scipy.spatial import ConvexHull, cKDTree
 from .agglomerates import _as_points, _box
 
 # size thresholds (cages per agglomerate) of the legacy analysis
-NN_MIN = 6              # nearest neighbours inside an agglomerate
+NN_MIN = 6              # nearest neighbors inside an agglomerate
 SHAPE_MIN = 10          # gyration-tensor shape (κ², axis ratios)
-LARGE_MIN = 10          # packing, g(r), neighbours / volume within radius
+LARGE_MIN = 10          # packing, g(r), neighbors / volume within radius
 DF_MIN_N = 10           # agglomerates entering the D_f fit
 MIN_FIT_LEN = 6         # minimum datapoints in a fit window of the within-radius curves
 
@@ -99,7 +99,7 @@ def gyration(X) -> tuple[float, float, float, float, np.ndarray]:
 
 
 def nn_within(groups: dict[int, np.ndarray], min_n: int = NN_MIN) -> dict[int, np.ndarray]:
-    """Nearest-neighbour distances inside every agglomerate with at least min_n cages."""
+    """Nearest-neighbor distances inside every agglomerate with at least min_n cages."""
     out = {}
     for g, P in groups.items():
         if len(P) >= min_n:

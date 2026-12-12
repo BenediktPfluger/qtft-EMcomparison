@@ -174,11 +174,11 @@ def page_distributions(run, label, ss):
             ax.step(nn, np.arange(1, len(nn) + 1) / len(nn), color=colr, lw=0.8, where="post", label=f"normal to {axis}")
     ax.axvline(75, color="0.5", ls=":", lw=0.5)
     ax.set_xlim(0, 250)
-    ax.set_xlabel("nearest-neighbour distance (nm)")
+    ax.set_xlabel("nearest-neighbor distance (nm)")
     ax.set_ylabel("cumulative fraction")
     ax.legend(fontsize=5, frameon=False, loc="lower right")
     _cap(fig, f"Per section axis (colour): solid = fields of view passing the SEM selection filter ({int(ok.sum())} of "
-              f"{len(F)}), dashed = all; legend: median of the passing fields. Bottom right: cumulative nearest-neighbour "
+              f"{len(F)}), dashed = all; legend: median of the passing fields. Bottom right: cumulative nearest-neighbor "
               "distances of the detections of the passing fields, per axis; dotted: linking distance 75 nm. All "
               "sections come from one simulated box: differences between the axes show anisotropy of the box, the "
               "spread shows the variation between sections of one sample, not between cells.", 0.36)

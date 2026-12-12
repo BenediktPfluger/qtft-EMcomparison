@@ -160,7 +160,7 @@ def sections(table: pd.DataFrame, box_xyz, W_nm, H_nm, px_nm, merge_nm, ss: Sect
 def section_metrics(SEC, DET, QT, W_nm, H_nm, px_nm, s: m2.SemSettings, ss: SectionSettings, shape_d,
                     min_clusters_per_fov: int = 0, min_qt_per_fov: int = 0, FM: dict | None = None):
     """The SEM metrics of every virtual FOV (whole frame counted, no overlaps). Returns (FOV table, DET with 2D
-    agglomerate and nearest neighbour, QT with its 2D agglomerate, CL agglomerate shapes, FM per-FOV metrics).
+    agglomerate and nearest neighbor, QT with its 2D agglomerate, CL agglomerate shapes, FM per-FOV metrics).
     FM: per-FOV metrics computed before (cache), else computed here."""
     win = m2.Window(W_nm, H_nm, px_nm)
     by_key = dict(tuple(DET.groupby("Image origin")))

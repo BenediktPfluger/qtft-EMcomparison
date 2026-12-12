@@ -1,7 +1,7 @@
 """Draws the simulation figure next to FIB-SEM data from inputs/: python 02_code/render.py → outputs/
 
 Needs numpy, scipy, pandas, matplotlib and Arial; nothing else. a model, b snapshots of the simulation, c imaged boxes
-and simulation box, d densities, e nearest-neighbour distances, f pair correlation, g size against radius of gyration,
+and simulation box, d densities, e nearest-neighbor distances, f pair correlation, g size against radius of gyration,
 h agglomerates of similar size, i Qt per agglomerate size, j agglomerate volumes, k bonds per particle.
 """
 
@@ -72,7 +72,7 @@ def main():
 
     page.save(record["figure"])
     p.save_numbers(record["figure"], numbers, [
-        f"{n}, Qt with a nearest neighbour beyond {nn_max} nm (not in panel e): {v}" for n, v in beyond.items()])
+        f"{n}, Qt with a nearest neighbor beyond {nn_max} nm (not in panel e): {v}" for n, v in beyond.items()])
 
 
 if __name__ == "__main__":

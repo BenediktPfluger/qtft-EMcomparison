@@ -175,7 +175,7 @@ def random_points(n, W, H, dmin, rng, max_tries=200000):
 
 def point_metrics(xy, win: Window, s: SemSettings, sweep=True, own=None) -> dict:
     """All measures of one frame. xy: ALL Qt centres of the image (nm); win: which part is counted here.
-    Counted: Qt whose centre is owned; agglomerates (found on all Qt) whose centroid is owned. Neighbours (NN, g(r),
+    Counted: Qt whose centre is owned; agglomerates (found on all Qt) whose centroid is owned. Neighbors (NN, g(r),
     agglomerate membership) may be any Qt of the image."""
     xy = np.asarray(xy, float).reshape(-1, 2)
     n_all = len(xy)

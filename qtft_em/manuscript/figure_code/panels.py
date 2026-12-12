@@ -422,7 +422,7 @@ def panel_densities(page, x, y, h, datasets, dens, columns, widths=(12.5, 12.5),
 
 
 def panel_nearest(ax, datasets, nn, xmax, step=4.0) -> dict:
-    """Nearest-neighbour distances of all Qt."""
+    """Nearest-neighbor distances of all Qt."""
     beyond = {}
     for name, label, colour in datasets:
         v = nn.loc[nn["dataset"] == name, "nn_nm"].dropna().to_numpy(float)
@@ -432,7 +432,7 @@ def panel_nearest(ax, datasets, nn, xmax, step=4.0) -> dict:
                 color=colour, lw=0.8)
         ax.plot([], [], color=colour, label=f"{label} ({np.median(v):.0f} nm)")
         beyond[name] = int((v > xmax).sum())
-    ax.set(xlim=(0, xmax), xlabel="Nearest-neighbour distance (nm)", ylabel="Qt (%)")
+    ax.set(xlim=(0, xmax), xlabel="Nearest-neighbor distance (nm)", ylabel="Qt (%)")
     ax.set_ylim(top=ax.get_ylim()[1] * 1.1)
     ax.legend(title="median", loc="upper right")
     return beyond

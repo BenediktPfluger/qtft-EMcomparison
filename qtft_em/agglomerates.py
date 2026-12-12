@@ -78,7 +78,7 @@ def link_pairs(points, link_nm: float = LINK_NM, box=None) -> np.ndarray:
 
 def pair_distances(points, r: float) -> tuple[np.ndarray, np.ndarray]:
     """Index pairs (i < j) within r and their distances, for 2D (image) or 3D positions without a box. With the
-    distances, linked groups at any link distance <= r follow from one neighbour search (linking sweep)."""
+    distances, linked groups at any link distance <= r follow from one neighbor search (linking sweep)."""
     P = _as_points(points, (2, 3))
     if len(P) < 2:
         return np.zeros((0, 2), int), np.zeros(0)

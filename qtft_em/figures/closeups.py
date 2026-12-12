@@ -136,7 +136,7 @@ def closeup_page(datasets: list[dict], link_nm: float, title: str):
                                                  zorder=1))
             colour = EM_SPHERES if k == 0 else d["color"]
             spheres.draw(ax, uv, c["radius"], [colour] * len(uv), VIEW.depth(T), RENDER_DPI / nm_per_inch)
-            ax.set_title(f"{c['n']} Qt, {c['neighbours']:.1f} neighbours per Qt, $R_\\mathrm{{g}}$ {c['rg']:.0f} nm"
+            ax.set_title(f"{c['n']} Qt, {c['neighbours']:.1f} neighbors per Qt, $R_\\mathrm{{g}}$ {c['rg']:.0f} nm"
                          + (" (cut by the border)" if c["cut"] else ""),
                          fontsize=6, color="black" if k == 0 else d["color"], pad=1)
     fig.text(0.06, bottom - 0.01,
@@ -146,7 +146,7 @@ def closeup_page(datasets: list[dict], link_nm: float, title: str):
              f"it lies within a factor {BORDER_TOLERANCE:g} of the size, then marked; simulation: from all "
              f"replicas). "
              f"Every Qt a shaded sphere (EM: equivalent radius of the segmented cage; simulation: Qt radius); lines: "
-             f"centres ≤ {link_nm:g} nm apart (the linking rule), visible between the spheres. Neighbours per Qt: mean "
+             f"centres ≤ {link_nm:g} nm apart (the linking rule), visible between the spheres. Neighbors per Qt: mean "
              f"number of other Qt of the agglomerate within {link_nm:g} nm; $R_\\mathrm{{g}}$: radius of gyration of "
              f"the centres. Every agglomerate turned to its principal axes (longest horizontal) and seen from 30° "
              f"above its plane; one scale per row.", fontsize=6, va="top", wrap=True)

@@ -441,17 +441,6 @@ def test_failed_drawing_keeps_the_figure(tmp_path):
     assert not (folder / "outputs.old").exists()
 
 
-def test_density_note(tmp_path):
-    (tmp_path / "inputs").mkdir()
-    (tmp_path / "inputs/boxes.json").write_text(json.dumps({n: {
-        "volume_voxels_zyx": [100, 100, 1000], "voxel_nm": 4} for n in ("glutamate", "simulation")}))
-    ends = {"glutamate": (500, 2500), "simulation": (0, 100)}
-    pd.concat([pd.DataFrame({"dataset": n, "x_nm": x, "y_nm": (0, 400), "z_nm": (0, 400)}) for n, x in
-               ends.items()]).to_csv(tmp_path / "inputs/particles.csv", index=False)
-    note = folder_files._density_note(folder_files._Inputs(tmp_path))
-    assert "x = 0.5 and 2.5 µm of 4.0 µm" in note and note.count("lie between") == 1
-
-
 # ------------------------------------------------------------------------------------------------ real data
 @pytest.mark.slow
 @pytest.mark.parametrize("name", list(em_inputs.SOURCES))

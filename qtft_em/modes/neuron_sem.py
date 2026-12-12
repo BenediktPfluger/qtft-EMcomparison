@@ -130,7 +130,7 @@ def load_selection(selection: str, s: m2.SemSettings):
         raise ValueError("Qt counts differ between the FOV and the particle table")
 
     PART["diam_nm"] = 2 * np.sqrt(PART.Area * PART.Pixel_Size_nm ** 2 / np.pi)
-    PART["nn_nm"] = np.nan          # nearest neighbour among ALL Qt of the image (also those counted elsewhere)
+    PART["nn_nm"] = np.nan          # nearest neighbor among ALL Qt of the image (also those counted elsewhere)
     mismatch = []
     for k, g in PART.groupby("Image origin"):
         xy = g[["x_nm", "y_nm"]].to_numpy()

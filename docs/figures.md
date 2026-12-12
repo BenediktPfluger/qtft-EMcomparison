@@ -13,7 +13,7 @@ side): cover with the key values per dataset, then the extra pages below, then 3
 Legend labels: with one run "simulation"; with several runs the start of each run name (`Qt15_Ft60_L5000`, plus
 `anch5nm`; labels used twice get (1), (2)). The report cover names every run in full.
 
-Peaks: in the nearest-neighbour histograms and the pair correlations, "r = … nm" is written beside the peak of every
+Peaks: in the nearest-neighbor histograms and the pair correlations, "r = … nm" is written beside the peak of every
 dataset (bin centre of the highest bin; maximum of g(r)), in its colour, without a line; with several datasets the
 leftmost label goes left of its peak, the others right of theirs (`qtft_em.figures.peak_labels`).
 
@@ -40,7 +40,7 @@ Extra pages (after the cover):
 | Page | Reports | Content |
 |---|---|---|
 | 3D view (`figures/view3d.py`) | both FIB-SEM modes (reference and comparison), SEM comparison | the whole EM volume (FIB-SEM) and the whole box of the first replica of every run, every Qt a shaded sphere at its centre (EM: equivalent radius of the segmented cage, simulation: Qt radius), coloured by agglomerate, grey = none; all panels at one scale; rendered as an image (`figures/spheres.py`: orthographic, back to front, Lambert shading with a highlight, farther spheres slightly darker). FIB-SEM comparisons outline the virtual FIB-SEM volume (dashed red) and show the periodic box shifted so that it lies in the centre |
-| Agglomerates of about the same size (`figures/closeups.py`) | both FIB-SEM comparisons, the page after the 3D view | three rows from the EM (its median agglomerate, about twice that, the 90th percentile of the Qt per agglomerate), one column per dataset: the agglomerate closest in Qt count, preferring one not cut by the border (a cut one only when none away from it lies within a factor 1.5, then marked; simulation: from all replicas); shaded spheres (EM in slate grey, runs in their colours) with the links ≤ 75 nm; title: Qt, neighbours per Qt (other Qt within 75 nm), R_g; turned to the principal axes, seen from 30° above, one scale per row |
+| Agglomerates of about the same size (`figures/closeups.py`) | both FIB-SEM comparisons, the page after the 3D view | three rows from the EM (its median agglomerate, about twice that, the 90th percentile of the Qt per agglomerate), one column per dataset: the agglomerate closest in Qt count, preferring one not cut by the border (a cut one only when none away from it lies within a factor 1.5, then marked; simulation: from all replicas); shaded spheres (EM in slate grey, runs in their colours) with the links ≤ 75 nm; title: Qt, neighbors per Qt (other Qt within 75 nm), R_g; turned to the principal axes, seen from 30° above, one scale per row |
 | example (`figures/sem_example.py`) | SEM comparison | as page C01 of 04a: the SEM field of view `neuron_sem.EXAMPLE_KEY`, raw and with its curated Qt outlines (colour = agglomerate); per run the virtual field of view with the largest agglomerate among those passing the SEM filter, as Qt profiles of the section and as outlines on grey noise. Needs the raw image and outline file directly in `data/neuron_sem/raw/` (`datasets.md`); without them the page is left out and the cover says so |
 
 ## FIB-SEM figure set (`qtft_em.figures.fibsem.FIGURES`), the same for both FIB-SEM modes
@@ -76,7 +76,7 @@ Strip panels show SEM per FOV and per cell, then every run per virtual FOV; curv
 |---|---|
 | `qt_density`, `agglomerate_density` | Qt and agglomerates per µm² (strips) |
 | `fraction_in_agglomerates`, `excess_over_random`, `fraction_nn_within_link` | clustering (strips) |
-| `nn_distribution`, `nn_cumulative` | nearest-neighbour distances, pooled and cumulative |
+| `nn_distribution`, `nn_cumulative` | nearest-neighbor distances, pooled and cumulative |
 | `pair_correlation` | g(r) in the image plane |
 | `linking_sweep` | fraction in agglomerates against the linking distance |
 | `agglomerate_sizes` | agglomerate sizes, complementary cumulative; dashed: power-law tail fit with τ |

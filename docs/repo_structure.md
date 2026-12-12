@@ -75,7 +75,7 @@ qtft-EMcomparison/
 | `reference/<version>/size_distribution.csv` | agglomerates per size | `build_reference()` | no |
 | `reference/<version>/fractal_dimensions.csv` | D_f, ν, τ (with k_min), β, d_n, d_m with errors or 95 % intervals, error method, fit window and how it was chosen (`auto`, `none`: no scaling range, `fixed`) | `build_reference()` | no |
 | `reference/<version>/key_values.json` | headline numbers | `build_reference()` | no |
-| `reference/<version>/curves/*.csv` | NN distances (all Qt, inside agglomerates), g(r), neighbours and volume within radius with local slope and fit window | `build_reference()` | no |
+| `reference/<version>/curves/*.csv` | NN distances (all Qt, inside agglomerates), g(r), neighbors and volume within radius with local slope and fit window | `build_reference()` | no |
 | `reference/<version>/figures/<name>/` | every figure as a 45 × 40 mm panel (PDF, SVG, PNG) | `reference_figures()` | no |
 | `reference/<version>/report_<mode>.pdf` | cover with key values, 3D view of the imaged volume, all figures with captions | `reference_figures()` | no |
 | `reference/<version>/report_pages/` | the report pages as PNG (quick look) | `reference_figures()` | no |
@@ -174,5 +174,5 @@ no giant split) and its segmentation in every panel; the SEM figure uses the rul
 |---|---|
 | `<mode>/` | the comparison of that mode (`hek_fibsem/`, `neuron_fibsem/`, `neuron_sem/`; files as above) |
 | `summary.csv` | key numbers of every mode: one row per mode and measure, the experiment and every run |
-| `summary.pdf`, `summary_pages/` | cover with these numbers, then per mode: share of Qt in agglomerates, nearest neighbours, R_g against agglomerate size (FIB-SEM: logarithmic size axis; SEM: linear axes) |
+| `summary.pdf`, `summary_pages/` | cover with these numbers, then per mode: share of Qt in agglomerates, nearest neighbors, R_g against agglomerate size (FIB-SEM: logarithmic size axis; SEM: linear axes) |
 | `comparison.json` | modes requested and used per run, modes left out with the reason (`left_out`), references used, variant and seed, runs and their qtft commits (`qtft_commits`), date, commit |

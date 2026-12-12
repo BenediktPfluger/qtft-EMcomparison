@@ -38,19 +38,19 @@ Ported from the HEK pipeline (notebook 06) without changing what they compute.
 |---|---|---|
 | share agglomerated / isolated / in small groups | fraction of all cages | all cages |
 | size distribution | number of agglomerates with exactly n cages; tail fit P(k) ∝ k^−τ for k ≥ k_min (τ by maximum likelihood, k_min the size with the smallest KS distance between data and fit, Clauset, Shalizi and Newman 2009; ≥ 10 agglomerates in the tail, spanning ≥ 3× in size) | all agglomerates |
-| nearest neighbour (all cages) | distance to the nearest other cage | all cages |
-| nearest neighbour inside | distance to the nearest cage of the same agglomerate | n ≥ 6 |
+| nearest neighbor (all cages) | distance to the nearest other cage | all cages |
+| nearest neighbor inside | distance to the nearest cage of the same agglomerate | n ≥ 6 |
 | radius of gyration R_g | √(mean squared distance of the centres from their centroid) = √(λ1 + λ2 + λ3) | n ≥ 2 |
 | κ², b/a, c/a | from the eigenvalues λ1 ≥ λ2 ≥ λ3 of the gyration tensor S = (1/N) Σ (r_i − r̄)(r_i − r̄)ᵀ; κ² = 1 − 3(λ1λ2 + λ2λ3 + λ1λ3)/(λ1 + λ2 + λ3)², b/a = √(λ2/λ1), c/a = √(λ3/λ1) | n ≥ 10 |
 | packing fraction | Σ 4/3 π r³ / convex hull around the particles (points on every particle surface, 64 directions); trend φ = c N^β (OLS of log φ on log N); a fractal of dimension D_f has β = 1 − 3/D_f | n ≥ 10 |
 | ν, D_f | R_g = a N^ν, OLS of log R_g on log N over the agglomerates (N is exact, the scatter is in R_g; fitting log N on log R_g instead biases D_f low), D_f = 1/ν | n ≥ 10 |
 | g(r) | pair density inside agglomerates relative to N(N − 1)/V_hull (hull of the centres), observed and expected pairs summed over agglomerates | n ≥ 10 |
-| neighbours within radius ⟨N(R)⟩ | mean number of other centres within R of a centre; slope in log-log = d_n | n ≥ 10 |
+| neighbors within radius ⟨N(R)⟩ | mean number of other centres within R of a centre; slope in log-log = d_n | n ≥ 10 |
 | volume within radius ⟨M(R)⟩ | mean occupied volume (segmented voxels; simulated spheres rasterised on the same 4 nm grid) within R of a centre; slope = d_m | n ≥ 10 |
 
 The within-radius curves use log-spaced radii (`radius_grid`). Their slopes are fitted over a window chosen for
-each dataset (`fits.plateau_window`, settings `window_*`): between 2 × its nearest-neighbour peak in agglomerates
-(past the first neighbour shell) and 2 × the median R_g of the large agglomerates (before the curve saturates), the
+each dataset (`fits.plateau_window`, settings `window_*`): between 2 × its nearest-neighbor peak in agglomerates
+(past the first neighbor shell) and 2 × the median R_g of the large agglomerates (before the curve saturates), the
 widest stretch spanning at least a factor 1.7 in R whose local slope stays within ±0.25 of its median. The
 requirement is a span, not a number of points: a finer grid adds points, but no range of scales. Without such a
 stretch the agglomerates are too small for a scaling range, and d_n, d_m are not given (NaN, window "none"); ν
@@ -69,7 +69,7 @@ simulations with similar agglomerates.
 
 ## Segmentation (`qtft_em.segmentation`)
 
-HEK FIB-SEM: binary cage mask (4 nm voxels) → 3D connected components (6-neighbourhood) → objects with fewer than
+HEK FIB-SEM: binary cage mask (4 nm voxels) → 3D connected components (6-neighborhood) → objects with fewer than
 100 voxels removed (speckles; objects of exactly 100 stay) → touching cages split: blobs larger than 1.7 × the
 median object volume are cut by an erosion-core watershed in their bounding box (distance transform thresholded
 at 0.6 × the expected cage radius, one core per cage; fallback: peak_local_max seeds; else the blob stays) → cage
@@ -90,9 +90,9 @@ agglomerate ends up. The flag is reported (`n_agglomerates_touches_border`), not
 
 ## FIB-SEM analysis (`qtft_em.modes.fibsem.analyse`)
 
-The phases of the HEK notebook 06 for one dataset: per-agglomerate table, nearest neighbours, gyration tensor of
+The phases of the HEK notebook 06 for one dataset: per-agglomerate table, nearest neighbors, gyration tensor of
 the centres and of the occupied voxels (segmentation, or 55 nm spheres rasterised on the same 4 nm grid for a
-simulation; every 3rd voxel), packing fraction, D_f, g(r), neighbours and volume within radius with their fits and
+simulation; every 3rd voxel), packing fraction, D_f, g(r), neighbors and volume within radius with their fits and
 errors. With the legacy cluster labels, the legacy grid and the legacy fit windows it reproduces the legacy key
 values and per-cluster tables of both the FIB-SEM data and the simulation exactly, except D_f, which is fitted the
 other way round (`tests/test_fibsem_mode.py::test_reproduce_legacy_hek`).
@@ -108,8 +108,8 @@ this package never imports qtft. Each run is processed with the settings of the 
 
 | Variant | Processing |
 |---|---|
-| `volume` (default) | every replica seen through one **virtual FIB-SEM volume**: a window of the experiment's size (z, y, x), at most the box length per axis (no periodic copies), at a random position (seed; anywhere in a periodic box, inside the box with walls). Cages by their centre, positions in the window frame. Linked groups (75 nm, ≥ 5 Qt) and giant split as for the experiment; an agglomerate whose cage sphere (simulation radius) reaches a window face is `touches_border`, like a segmented cage reaching the face of the imaged volume. Against an edge-removed reference, the Qt whose sphere reaches a window face are first removed (as the curation did; counted per window as `n_qt_removed_at_faces`) and the border flag uses the same 102.5 nm centre margin as the experiment. Nearest neighbours inside the window |
-| `box` | the whole box: links and nearest neighbours across the periodic faces (minimum image), agglomerates put together across them; agglomerates wrapping around the box (percolating) are left out of the geometry. No border |
+| `volume` (default) | every replica seen through one **virtual FIB-SEM volume**: a window of the experiment's size (z, y, x), at most the box length per axis (no periodic copies), at a random position (seed; anywhere in a periodic box, inside the box with walls). Cages by their centre, positions in the window frame. Linked groups (75 nm, ≥ 5 Qt) and giant split as for the experiment; an agglomerate whose cage sphere (simulation radius) reaches a window face is `touches_border`, like a segmented cage reaching the face of the imaged volume. Against an edge-removed reference, the Qt whose sphere reaches a window face are first removed (as the curation did; counted per window as `n_qt_removed_at_faces`) and the border flag uses the same 102.5 nm centre margin as the experiment. Nearest neighbors inside the window |
+| `box` | the whole box: links and nearest neighbors across the periodic faces (minimum image), agglomerates put together across them; agglomerates wrapping around the box (percolating) are left out of the geometry. No border |
 
 Both: the replicas are the bootstrap units (one replica → errors NaN); the voxel-based metrics use spheres of the
 simulation's Qt radius on the same 4 nm grid. Example: HEK volume 2.0 × 3.1 × 8.8 µm, box 5 µm → window
@@ -129,10 +129,10 @@ tests are in `statistics.py`.
 | FOV | analysed frame 1024 × 725 px (above the data bar) at the image's pixel size |
 | overlaps | where FOVs of one overview overlap, the shared area is counted only in the first-acquired FOV (rectangles from the selection); Qt by centre, agglomerates by centroid; FOVs linked by overlaps form an overlap group with one frame, its agglomerates are found once on all its counted Qt (incl. partner FOVs outside the selection) and counted in the FOV holding most of their Qt |
 | agglomerates | linked groups, centres ≤ 75 nm apart, ≥ 5 Qt (the rule of the selection); border: a Qt centre within 75 nm of the outer border of the overlap group's area; border agglomerates are counted but not used for shape measures |
-| random reference | per FOV, 20 placements of the same number of Qt in the whole frame (minimum centre distance = 1st percentile of the observed nearest-neighbour distances, 30.6 nm), counted with the same window; seeded by the image key |
-| per FOV | Qt and agglomerates per µm², share of Qt in agglomerates (and for the random reference), share with a neighbour ≤ 75 nm, size classes (agglomerates per class; Qt per linked-group size 1, 2–4, 5–10, 11–20, > 20, groups found on all Qt of the image, for overlapping FOVs on the counted Qt of the overlap group), NN histogram, g(r) with translation edge correction, linking-distance sweep 40–120 nm |
+| random reference | per FOV, 20 placements of the same number of Qt in the whole frame (minimum centre distance = 1st percentile of the observed nearest-neighbor distances, 30.6 nm), counted with the same window; seeded by the image key |
+| per FOV | Qt and agglomerates per µm², share of Qt in agglomerates (and for the random reference), share with a neighbor ≤ 75 nm, size classes (agglomerates per class; Qt per linked-group size 1, 2–4, 5–10, 11–20, > 20, groups found on all Qt of the image, for overlapping FOVs on the counted Qt of the overlap group), NN histogram, g(r) with translation edge correction, linking-distance sweep 40–120 nm |
 | per cell | sums over the cell's FOVs (cells with ≥ `min_fovs_per_cell` FOVs), then ratios; excess share = observed − random |
-| per agglomerate | R_g, max diameter, elongation, hull area grown by the mean Qt radius, Qt area fraction, coordination (neighbours ≤ 75 nm), NN inside |
+| per agglomerate | R_g, max diameter, elongation, hull area grown by the mean Qt radius, Qt area fraction, coordination (neighbors ≤ 75 nm), NN inside |
 | summary | median over cells with a 95 % interval (cells resampled, 10 000 times); size–R_g fit D = 1/ν from R_g = a n^ν (log R_g on log n) on agglomerates not at the border, interval from resampling cells; size tail τ and area-fraction trend β as for FIB-SEM (figures) |
 
 Reproduction of the R3 reference (`tests/test_metrics_2d.py::test_reproduce_legacy_02a`): FOV, cell, particle and
