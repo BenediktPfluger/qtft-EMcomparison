@@ -65,13 +65,19 @@ def legend_model(model: dict) -> list[str]:
          f"{2 * m['ft_radius_nm']:g} nm) diffuse as spheres. Ftn binds Qt at contact at a rate proportional to the "
          f"calcium loading of calmodulin, f (kon = {m['k_on_per_s']:,g} s⁻¹ at full loading); every bond breaks at the "
          f"rate koff(f), which falls from {m['k_off_free_per_s']:g} s⁻¹ without calcium to {m['k_off_ca_per_s']:g} s⁻¹ "
-         f"at full loading. r0, center-to-center distance of a bond.{bond} Inset, loading during the Ca²⁺ influx "
-         f"({m['t_influx_start_s']:g}–{m['t_influx_end_s']:g} s, gray).")
+         f"at full loading. r0, center-to-center distance of a bond.{bond} {_inset(m)}")
     *first, last = [f"{t:g}" for t in m["snapshot_times_s"]]
     times = f"{', '.join(first)} and {last}" if first else last
     b = (f"b, Simulated particles at {times} s in a {_edge(m)} cut out of the simulation box ({_box(m['box_nm'])}; "
          f"{m['qt_per_um3']:g} Qt and {m['ft_per_um3']:g} Ftn per µm³). Scale bar, 500 nm.")
     return [a, b]
+
+
+def _inset(m: dict) -> str:
+    """The inset of panel a ends at the time of the compared frame."""
+    t0, t1, end = m["t_influx_start_s"], m["t_influx_end_s"], m["time_s"]
+    influx = f"{t0:g}–{t1:g} s" if t1 <= end + 1e-6 else f"from {t0:g} s; it lasts until {t1:g} s"
+    return f"Inset, loading until {end:g} s, the time of the compared frame; gray, Ca²⁺ influx ({influx})."
 
 
 def _error_bars(n: int) -> str:

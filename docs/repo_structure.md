@@ -137,8 +137,8 @@ Version name: `<selection without sel_>_cells-min<n>_edge-<excluded|included>`.
 Needs `em_export/` (`qtft.em_export_run`) and `manuscript_figures/simulation_data/` (`qtft.manuscript_export`) of the
 run, for the FIB-SEM figures the raw data (`data/<folder>/raw/`, `datasets.md`), for the SEM figure its reference. The
 FIB-SEM inputs are made from the raw data at the first use (`data/manuscript/cache/<dataset>/`, not in git) and again when
-a raw file changes. Figures: `Figure_simulation_HEK/`, `Figure_simulation_neuron_FIB-SEM/` and, for a periodic box larger
-than the SEM field of view, `Figure_simulation_neuron_SEM/`; each has `inputs/` (table below), `02_code/`
+a raw file changes. Figures: `Figure_LAMMPS-Simulation_HEK-FIB-SEM/`, `Figure_LAMMPS-Simulation_Neuron-FIB-SEM/` and, for a periodic box larger
+than the SEM field of view, `Figure_LAMMPS-Simulation_Neuron-SEM/`; each has `inputs/` (table below), `02_code/`
 (`python 02_code/render.py` draws the figure again; needs numpy, scipy, pandas, matplotlib and Arial, neither this
 package nor the run) and `outputs/` (`<figure>_final_figure.pdf`, `.svg` and `.png`, 180 × 170 mm;
 `<figure>_numbers_for_legend.txt`). The other files are those of a figure folder of the manuscript repository

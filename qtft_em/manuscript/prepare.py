@@ -44,8 +44,9 @@ SIM_FILES = ("snapshots.csv", "coordination.csv", "calcium.csv", "metadata.json"
 SIM = "simulation"
 CUTOUT_NM = 1500.0             # edge of the cut-out shown in the snapshots
 CUTOUT_STEP_NM = 250.0         # grid of the positions tried for it
-FIGURES = {"hek_fibsem": "Figure_simulation_HEK", "neuron_fibsem": "Figure_simulation_neuron_FIB-SEM",
-           "neuron_sem": "Figure_simulation_neuron_SEM"}
+FIGURES = {"hek_fibsem": "Figure_LAMMPS-Simulation_HEK-FIB-SEM",
+           "neuron_fibsem": "Figure_LAMMPS-Simulation_Neuron-FIB-SEM",
+           "neuron_sem": "Figure_LAMMPS-Simulation_Neuron-SEM"}
 SIZE_CLASSES = {"neuron_fibsem": [(5, 10), (11, 20), (21, 50), (51, None)],
                 "hek_fibsem": [(5, 50), (51, 200), (201, 1000), (1001, None)]}
 EM_DATASETS = {"neuron_fibsem": ("baseline", "glutamate"), "hek_fibsem": ("hek",)}   # the last one is compared
