@@ -511,3 +511,45 @@ def test_figure_sem(tmp_path):
     assert imread(d / "sem_field.png").shape[:2] == tuple(field_info["size_px"][::-1])
     out = pd.read_csv(d / "sem_outlines.csv")
     assert out["outline"].nunique() >= field_info["n_qt"]
+
+
+# ------------------------------------------------------------------------------------------------ manuscript repository
+def test_to_manuscript_repo(tmp_path):
+    """Faces come from the experiment figure, repository-only manifest fields and the Drive section stay."""
+    from matplotlib.image import imsave
+    from qtft_em.manuscript import to_manuscript_repo
+    face = (np.arange(12 * 20).reshape(12, 20) % 256).astype(np.uint8)
+    fig = tmp_path / "run" / "Figure_X"
+    (fig / "inputs").mkdir(parents=True)
+    imsave(fig / "inputs" / "face_glutamate_floor.png", face, cmap="gray", vmin=0, vmax=255)
+    (fig / "inputs" / "particles.csv").write_text("x\n1\n")
+    (fig / "README.md").write_text("# Figure_X\n\n`inputs/` holds everything that is drawn; more.\n")
+    (fig / "manifest.json").write_text(json.dumps({"files_in_git": {
+        "README.md": {}, "inputs/particles.csv": {}, "inputs/face_glutamate_floor.png": {}}}))
+    repo = tmp_path / "repo"
+    other = repo / "figures" / "Figure_FIB-SEM_neuron_glutamate" / "inputs" / "prepared_panels"
+    other.mkdir(parents=True)
+    imsave(other / "face_z_first.png", face, cmap="gray", vmin=0, vmax=255)
+
+    dst = to_manuscript_repo(fig, repo)
+    assert not list((dst / "inputs").glob("face_*.png"))
+    faces = json.loads((dst / "inputs" / "faces.json").read_text())
+    assert faces == {"glutamate": {"floor": "../Figure_FIB-SEM_neuron_glutamate/inputs/prepared_panels/face_z_first.png"}}
+    assert (dst / faces["glutamate"]["floor"]).resolve() == (other / "face_z_first.png").resolve()
+    m = json.loads((dst / "manifest.json").read_text())
+    assert set(m["files_in_git"]) == {"README.md", "inputs/particles.csv", "inputs/faces.json"}
+    assert "inputs/prepared_panels/face_z_first.png" in m["depends_on_figures"]["Figure_FIB-SEM_neuron_glutamate"]["reads"]
+    assert "except the wall images of panel c" in (dst / "README.md").read_text()
+
+    m["drive_folder_id"] = "abc"
+    (dst / "manifest.json").write_text(json.dumps(m))
+    (dst / "README.md").write_text((dst / "README.md").read_text() + "\n## Data on Google Drive\n\nlink\n")
+    with pytest.raises(FileExistsError):
+        to_manuscript_repo(fig, repo)
+    dst = to_manuscript_repo(fig, repo, replace=True)
+    assert json.loads((dst / "manifest.json").read_text())["drive_folder_id"] == "abc"
+    assert (dst / "README.md").read_text().endswith("## Data on Google Drive\n\nlink\n")
+
+    imsave(other / "face_z_first.png", 255 - face, cmap="gray", vmin=0, vmax=255)       # another image
+    with pytest.raises(ValueError, match="differs"):
+        to_manuscript_repo(fig, repo, replace=True)

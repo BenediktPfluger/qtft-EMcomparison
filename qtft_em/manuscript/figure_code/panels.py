@@ -309,6 +309,15 @@ def panel_snapshots(page, x, y, model, snap) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ c: boxes
+def face_file(name, wall) -> Path:
+    """Wall image of a box: inputs/face_<name>_<wall>.png, or the file inputs/faces.json names (relative to the figure
+    folder; in the manuscript repository, the image of an experiment figure)."""
+    ref = INPUTS / "faces.json"
+    if ref.exists():
+        return FIGURE / json.loads(ref.read_text(encoding="utf-8"))[name][wall]
+    return INPUTS / f"face_{name}_{wall}.png"
+
+
 def render_box(name, box, particles):
     """(image, extent, renderer) of a dataset's box, agglomerates coloured."""
     r = Renderer(box["volume_voxels_zyx"], box["voxel_nm"], box["downsample"], *BOX_VIEW)
@@ -318,8 +327,7 @@ def render_box(name, box, particles):
     colours[:len(lab)][lab > 0] = PALETTE[((lab[lab > 0] - 1) * 7) % len(PALETTE)]
     faces = None
     if box["faces"]:
-        faces = {f: np.round(plt.imread(INPUTS / f"face_{name}_{f}.png")[..., 0] * 255).astype(np.uint8)
-                 for f in box["faces"]}
+        faces = {f: np.round(plt.imread(face_file(name, f))[..., 0] * 255).astype(np.uint8) for f in box["faces"]}
     u = r.extent()
     with np.load(INPUTS / f"volume_{name}.npz") as z:
         image, extent = r.render(z["count"], z["number"], colours, faces, int(round((u[1] - u[0]) * BOX_PX_PER_UM)))

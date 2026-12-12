@@ -38,6 +38,7 @@ qtft-EMcomparison/
 │   │   ├── prepare_sem.py     the same for the SEM figure
 │   │   ├── figure.py          manuscript_figures(run): prepare, copy the drawing code next to the inputs, draw
 │   │   ├── folder_files.py    README, draft legend, manifest and the other files of a manuscript figure folder
+│   │   ├── repo.py            to_manuscript_repo(folder, repo): copy a figure into the manuscript repository
 │   │   └── figure_code/       the drawing code, copied into every figure: render_fibsem.py, render_sem.py
 │   │                          (layout, → render.py), panels.py (style, panels), render_volume.py (ray-cast boxes)
 │   └── modes/
@@ -143,8 +144,12 @@ than the SEM field of view, `Figure_LAMMPS-Simulation_Neuron-SEM/`; each has `in
 package nor the run) and `outputs/` (`<figure>_final_figure.pdf`, `.svg` and `.png`, 180 × 170 mm;
 `<figure>_numbers_for_legend.txt`). The other files are those of a figure folder of the manuscript repository
 (`folder_files.py`): `README.md` with the draft legend, `LEGEND.md`, `STATUS.md`, `AGENTS.md`, `BUILD_MODES.json`,
-`TESTED_ENVIRONMENT.json`, `manifest.json` (checksums). A folder is written again every time: copy it to the manuscript
-repository and edit it there.
+`TESTED_ENVIRONMENT.json`, `manifest.json` (checksums). A folder is written again every time. Copy it into the
+manuscript repository with `to_manuscript_repo(folder, repo, replace=False)`: it leaves out the `face_*.png` of the
+FIB-SEM figures and names in `inputs/faces.json` the same faces of the experiment figures there
+(`Figure_FIB-SEM_neuron_baseline`, `_glutamate`, `inputs/prepared_panels/`; checked: same size and orientation, mean
+grey difference at most 1), lists them under `depends_on_figures` and keeps the Drive fields of an existing manifest
+and its README section "Data on Google Drive".
 
 Unlike the comparison reports, the two FIB-SEM figures use the manuscript's agglomerates (DBSCAN, 75 nm, at least 5 Qt,
 no giant split) and its segmentation in every panel; the SEM figure uses the rule of the SEM comparison.

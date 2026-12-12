@@ -46,7 +46,8 @@ compare(run_dir, seed=1)                      # the virtual sample cut elsewhere
 ```
 
 `qtft_em.manuscript.manuscript_figures(run_dir)` draws the manuscript figures of a run
-(`<run>/manuscript_figures/`, `docs/repo_structure.md`).
+(`<run>/manuscript_figures/`, `docs/repo_structure.md`); `qtft_em.manuscript.to_manuscript_repo(folder, repo)` copies
+one into the manuscript repository.
 
 The run needs its EM export (`qtft.em_export_run(run_dir)` in qtft-lammps); the references are built once with the
 notebooks `01`, `02`, `03b`. Comparing runs needs only the references (`data/<mode>/reference/`) and the SEM selection
