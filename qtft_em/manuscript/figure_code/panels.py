@@ -35,6 +35,7 @@ BOX_PX_PER_UM = 160                                        # about 600 dpi at 6 
 IMAGE_PX_PER_MM = 24                                       # 600 dpi
 MIN_REPLICAS = 3                                           # from here on mean ± SD and the single replicas
 VOLUME_EDGES = [0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000, 30000]        # 10⁻³ µm³
+VOLUME_EDGES_FINE = [m * 10.0 ** e for e in range(-1, 5) for m in (1, 2, 5)]               # 1-2-5: 0.1 to 50000
 
 EXPORT = {"pdf.fonttype": 42, "pdf.use14corefonts": False, "pdf.compression": 9, "svg.fonttype": "none",
           "svg.image_inline": True, "svg.hashsalt": "CLEM-GECI-editable-vector-v1"}
@@ -186,9 +187,9 @@ def panel_model(page, x, y, model, calcium) -> None:
         ax.text(xx, y1 - 5, t, ha="center", va="center")
     ax.text(10.8, y1, "+", ha="center", va="center", fontsize=7)
     _rates(ax, 19.2, y1)
-    _length(ax, 4.5 - q, 4.5 + q, y1 + 4.9, f"{2 * r_qt:g} nm")
-    _length(ax, 15 - f, 15 + f, y1 + 4.9, f"{2 * r_ft:g} nm")
-    _length(ax, 33.5, 33.5 + c, y1 + 4.9, f"$r_0$ = {model['bond_r0_nm']:g} nm")
+    _length(ax, 4.5 - q, 4.5 + q, y1 + 5.4, f"{2 * r_qt:g} nm")
+    _length(ax, 15 - f, 15 + f, y1 + 5.4, f"{2 * r_ft:g} nm")
+    _length(ax, 33.5, 33.5 + c, y1 + 5.4, f"$r_0$ = {model['bond_r0_nm']:g} nm")
     # bond
     anchored = model["bond_geometry"] == "anchored"
     ax.text(47.5, 2.2, "Anchored bond" if anchored else "Bond", va="baseline")
@@ -200,7 +201,7 @@ def panel_model(page, x, y, model, calcium) -> None:
     if anchored:
         ax.add_patch(Wedge((ox, oy), reach, -17, 17, width=reach, fc="0.2", alpha=0.16, lw=0, zorder=3))
         ax.plot(ox + q * big, oy, "o", ms=2, color="k", zorder=5)
-        note = "bond can tilt" + (f"\n(wobble {wobble:g} nm)" if wobble is not None else " freely")
+        note = f"bond tilt\n(wobble {wobble:g} nm)" if wobble is not None else "free bond tilt"
         ax.text(ox + 1, oy + q * big + 0.7, note, ha="center", va="top", fontsize=5.5, linespacing=1.1)
     ax.plot([ox, ox + (q + f) * big], [oy, oy], "k", lw=0.6, ls="--", zorder=4)
     # growth
@@ -250,6 +251,16 @@ def _phase(t, model) -> str:
     end = model["t_influx_end_s"]
     influx = "Ca$^{2{+}}$ influx"
     return f"end of {influx}" if abs(t - end) <= tol else influx if t < end else f"after {influx}"
+
+
+def _influx_label(t, model) -> str:
+    """How long the influx had run at time t: "30 s Ca²⁺ influx", "baseline", or "30 s Ca²⁺ influx + 10 s" after it."""
+    tol = 1e-6
+    t0, t1 = model["t_influx_start_s"], model["t_influx_end_s"]
+    if t <= t0 + tol:
+        return "baseline"
+    label = f"{round(min(t, t1) - t0, 1):g} s Ca$^{{2{{+}}}}$ influx"
+    return label if t <= t1 + tol else f"{label} + {round(t - t1, 1):g} s"
 
 
 def _time_ticks(times, span, room=0.18) -> list:

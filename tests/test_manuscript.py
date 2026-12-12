@@ -76,8 +76,11 @@ def test_hull_volumes():
 
 
 def test_size_shares():
-    assert size_shares([0, 0, 5, 10, 11, 60], [(5, 10), (11, 50), (51, None)]) == [
-        ("none", 2), ("5–10", 2), ("11–50", 1), ("51+", 1)]
+    """Alone, in a small linked group outside the agglomerates, in an agglomerate of 5 and one of 7."""
+    pts = np.array([[0, 0, 0], [1000, 0, 0], [1050, 0, 0], [2000, 0, 0]]
+                   + [[3000 + 10 * i, 0, 0] for i in range(5)] + [[4000 + 10 * i, 0, 0] for i in range(7)], float)
+    labels = np.r_[0, 0, 0, 0, np.full(5, 1), np.full(7, 2)]
+    assert size_shares(pts, labels, [(5, 6), (7, None)], 75.0) == [("1", 2), ("2–4", 2), ("5–6", 5), ("7+", 7)]
 
 
 # ------------------------------------------------------------------------------------------------ EM inputs
@@ -422,6 +425,9 @@ def test_times(monkeypatch):
     assert [p._phase(t, model) for t in (0.2, 5.2, 30.200000000000003, 31)] == [
         "baseline", "Ca$^{2{+}}$ influx", "end of Ca$^{2{+}}$ influx", "after Ca$^{2{+}}$ influx"]
     assert p._time_ticks([0, 30.2, 0.2], 32) == [0, 30.2] and p._time_ticks([0, 40, 10], 43) == [0, 10, 40]
+    influx = "Ca$^{2{+}}$ influx"
+    assert [p._influx_label(t, model) for t in (0.2, 12.7, 30.200000000000003, 30.1999999, 40.2)] == [
+        "baseline", f"12.5 s {influx}", f"30 s {influx}", f"30 s {influx}", f"30 s {influx} + 10 s"]
 
 
 def test_failed_drawing_keeps_the_figure(tmp_path):

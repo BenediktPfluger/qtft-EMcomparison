@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from .. import metrics_3d as m3
-from ..agglomerates import touches_border
+from ..agglomerates import linked_groups, touches_border
 from ..compare import modes_for
 from ..modes.fibsem import FibsemSettings, analyse
 from ..modes.hek_fibsem import HekSettings
@@ -138,16 +138,25 @@ def _finite(v):
     return float(v) if v is not None and np.isfinite(v) else None
 
 
-def size_shares(sizes_per_particle, classes) -> list[tuple[str, int]]:
-    """Particles in no agglomerate and in agglomerates of every size class."""
-    n = np.asarray(sizes_per_particle)
-    rows = [("none", int((n == 0).sum()))]
+def size_shares(points, labels, classes, link_nm: float) -> list[tuple[str, int]]:
+    """Qt per class: alone (no other Qt within link_nm), in a small linked group outside the agglomerates (the Qt
+    with label 0 linked within link_nm among themselves; a sparse chain of 5 or more without any DBSCAN core point
+    counts here too, it is no agglomerate), and in agglomerates of every size class."""
+    labels = np.asarray(labels)
+    agg_size = np.bincount(labels, minlength=1)[labels] * (labels > 0)
+    free = np.zeros(len(labels), int)
+    out = labels == 0
+    if out.any():
+        free[out] = linked_groups(np.asarray(points, float)[out], link_nm, min_qt=1)["component_size"].to_numpy()
+    rows = [("1", int((free == 1).sum())), ("2–4", int((free >= 2).sum()))]
     for lo, hi in classes:
-        rows.append((f"{lo}+" if hi is None else f"{lo}–{hi}", int(((n >= lo) & (n <= (hi or np.inf))).sum())))
+        inside = (agg_size >= lo) & (agg_size <= (hi or np.inf))
+        rows.append((f"{lo}+" if hi is None else f"{lo}–{hi}", int(inside.sum())))
     return rows
 
 
-def fibsem_tables(samples: dict[str, list[Sample]], results: dict[str, dict], classes) -> tuple[dict, dict]:
+def fibsem_tables(samples: dict[str, list[Sample]], results: dict[str, dict], classes,
+                 link_nm: float) -> tuple[dict, dict]:
     """The tables of panels d–g, i and j and the numbers per dataset."""
     T = {k: [] for k in ("particles", "agglomerates", "nearest_neighbour", "pair_correlation", "group_sizes",
                          "densities")}
@@ -164,10 +173,9 @@ def fibsem_tables(samples: dict[str, list[Sample]], results: dict[str, dict], cl
                                                 "agglomerate": x.labels}).round({c: 2 for c in (
                                                     "x_nm", "y_nm", "z_nm", "radius_nm")}))
             T["nearest_neighbour"].append(pd.DataFrame({**key, "nn_nm": np.round(nn, 3)}))
-            of_particle = np.where(x.labels > 0, sizes[x.labels], 0)
             T["group_sizes"].append(pd.DataFrame([
                 {**key, "group_size": c, "n_qt": n, "percent": 100 * n / max(1, len(x.points))}
-                for c, n in size_shares(of_particle, classes)]))
+                for c, n in size_shares(x.points, x.labels, classes, link_nm)]))
             n_agg = int(x.labels.max(initial=0))
             T["densities"].append(pd.DataFrame([{
                 **key, "volume_um3": x.volume_um3, "n_qt": len(x.points), "n_agglomerates": n_agg,
@@ -328,7 +336,7 @@ def _fibsem(mode: str, sim: SimRun, s: ManuscriptSettings, out: Path, data_dir) 
     samples[SIM] = simulation_samples(sim, cells[em], ms.edge_removed, s)
     margin = ms.edge_margin_nm if ms.edge_removed else sim.radius_nm
     results = {n: analyse_samples(samples[n], margin, ms.fibsem) for n in (em, SIM)}
-    tables, numbers = fibsem_tables(samples, results, SIZE_CLASSES[mode])
+    tables, numbers = fibsem_tables(samples, results, SIZE_CLASSES[mode], s.eps_nm)
     sizes = s.equal_sizes_hek if mode == "hek_fibsem" else s.equal_sizes_neuron
     tables["equal_size"] = equal_size_table(em, samples, results, sizes)
     boxes = {}

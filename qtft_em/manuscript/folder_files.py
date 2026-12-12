@@ -120,7 +120,8 @@ def legend_fibsem(x: _Inputs, record: dict, model: dict, numbers: dict) -> list[
         f"g, Number of Qt against radius of gyration of every agglomerate. Dashed lines, fits N ~ Rg^Df to agglomerates "
         f"of at least {numbers[em]['D_f_min_qt']} Qt" + (f" (Df: {df})." if df else "."),
         f"h, Agglomerates of about {shown} Qt, longest axis horizontal. Scale bar, 100 nm.",
-        "i, Share of the Qt in agglomerates of each size; none, not in an agglomerate.",
+        f"i, Share of the Qt in agglomerates of each size; 1, no other Qt within {s['eps_nm']:g} nm; 2–4, in a small "
+        f"group outside the agglomerates (Qt within {s['eps_nm']:g} nm of each other).",
         "j, Convex-hull volume of the agglomerates; numbers, median and number of agglomerates.",
         "k, Number of bonds of the bound particles in the simulation.",
         f"Experimental data are from one volume of one cell per condition; simulation, {_replicas(n_rep)}. Analyses "
