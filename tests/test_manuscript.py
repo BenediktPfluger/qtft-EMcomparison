@@ -553,3 +553,26 @@ def test_to_manuscript_repo(tmp_path):
     imsave(other / "face_z_first.png", 255 - face, cmap="gray", vmin=0, vmax=255)       # another image
     with pytest.raises(ValueError, match="differs"):
         to_manuscript_repo(fig, repo, replace=True)
+
+
+def test_wall_image_grey_or_rgba(tmp_path, monkeypatch):
+    """Panel c reads its own RGBA faces and the single-channel grey faces of the experiment figures alike."""
+    from matplotlib.image import imsave
+    from PIL import Image
+    monkeypatch.syspath_prepend(str(CODE))
+    monkeypatch.syspath_prepend(str(CODE.parents[1] / "figures"))
+    p = importlib.import_module("panels")
+    face = (np.arange(6 * 9).reshape(6, 9) * 4).astype(np.uint8)
+    fig = tmp_path / "Figure_X"
+    (fig / "inputs").mkdir(parents=True)
+    imsave(fig / "inputs" / "face_glutamate_floor.png", face, cmap="gray", vmin=0, vmax=255)
+    monkeypatch.setattr(p, "FIGURE", fig)
+    monkeypatch.setattr(p, "INPUTS", fig / "inputs")
+    own = p.wall_image("glutamate", "floor")                    # the grey colour map of imsave rounds by up to 1
+    assert own.shape == face.shape and np.abs(own.astype(int) - face).max() <= 1
+    other = tmp_path / "Figure_Y" / "inputs" / "prepared_panels"
+    other.mkdir(parents=True)
+    Image.fromarray(face, mode="L").save(other / "face_z_first.png")
+    (fig / "inputs" / "faces.json").write_text(json.dumps(
+        {"glutamate": {"floor": "../Figure_Y/inputs/prepared_panels/face_z_first.png"}}))
+    assert np.array_equal(p.wall_image("glutamate", "floor"), face)
